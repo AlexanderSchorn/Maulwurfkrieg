@@ -1,0 +1,440 @@
+'use strict';
+const $=selector=>document.querySelector(selector);
+const canvas=$('#garden'),ctx=canvas.getContext('2d');
+const colors=['#e9bc72','#9bc4c9','#ccadd0','#bfc979','#e6a592','#97bba2','#b9b3dc','#d6c295'];
+const icons={sound:'◉',hair:'≋',wall:'▥',gnome:'♟',sprinkler:'✳',net:'⌗',foam:'☁',bell:'♬'};
+const layerNames={underground:'U · unterirdisch',surface:'O · oberirdisch',tunnel:'Tunnelnetz',special:'★ · Rückkehrer'};
+let state=null,me=null,token=localStorage.getItem('freyse-token'),kind='sound',mode='build',hover=null,selected=null,busy=false,errorUntil=0;
+let toolsKey='',selectionKey='',rosterKey='',helpKey='',assignmentKey='',radialKey='';
+let radialTowerId=null,wallStart=null,wallEnd=null,skipClick=0,lastClock=0,lastEventId=0;
+const eventSeen=new Map();let upgradeCandidate=null,contextKey='';
+
+function notice(message,error=false){$('#notice').textContent=message;$('#notice').style.color=error?'#a84730':'';if(error)errorUntil=Date.now()+4500;}
+async function act(action,extra={}){
+  try{
+    const response=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,token,...extra})});
+    const data=await response.json();if(!response.ok)throw Error(data.error);return data;
+  }catch(error){notice(error.message,true);return null;}
+}
+async function poll(){
+  if(busy)return;busy=true;
+  try{
+    const response=await fetch('/api/state');if(!response.ok)throw Error('Server nicht erreichbar');
+    state=await response.json();if(state.version!==6)throw Error('Bitte den neuen Server starten.');
+    me=state.players.find(p=>p.id===localStorage.getItem('freyse-id'));
+    $('#connection').textContent='● Im Garten verbunden';$('#connection').style.color='#477b43';
+    const newest=state.events.at(-1)?.id||0;
+    if(state.clock<lastClock||newest<lastEventId){eventSeen.clear();selected=null;radialTowerId=null;selectionKey='';radialKey='';}
+    lastClock=state.clock;lastEventId=newest;
+    const ids=new Set(state.events.map(e=>e.id));for(const id of eventSeen.keys())if(!ids.has(id))eventSeen.delete(id);
+    for(const event of state.events)if(!eventSeen.has(event.id))eventSeen.set(event.id,performance.now());
+    renderUI();gardenAudio.update(state);renderRadial();
+  }catch(error){$('#connection').textContent='● '+(error.message==='Bitte den neuen Server starten.'?error.message:'Verbindung unterbrochen');$('#connection').style.color='#b84e34';}
+  finally{busy=false;}
+}
+$('#joinform').onsubmit=async event=>{
+  event.preventDefault();const joined=await act('join',{name:$('#name').value});
+  if(joined){token=joined.token;localStorage.setItem('freyse-token',token);localStorage.setItem('freyse-id',joined.id);await poll();}
+};
+$('#investform').onsubmit=async event=>{event.preventDefault();await act('invest',{amount:Number($('#investment').value)});await poll();};
+$('#factorform').onsubmit=async event=>{event.preventDefault();await act('factor',{factor:Number($('#factor').value)});await poll();};
+$('#advance').onclick=()=>act(state.phase==='lobby'?'start':'next');
+$('#reset').onclick=async()=>{if(confirm('Neue Runde für alle starten? Garten, Marken und Kasten werden zurückgesetzt.')){await act('reset');selected=null;radialTowerId=null;await poll();}};
+$('#leave').onclick=async()=>{if(await act('leave')){localStorage.removeItem('freyse-token');localStorage.removeItem('freyse-id');token=null;await poll();}};
+$('#audio').onclick=async()=>{try{const on=await gardenAudio.toggle();$('#audio').textContent=on?'♫ Ton an · stummschalten':'♫ Ton einschalten';$('#audio').setAttribute('aria-pressed',String(on));}catch(error){notice(error.message,true);}};
+$('#buy-beer').onclick=async()=>{await act('buy_beer');await poll();};
+$('#buy-shovel').onclick=async()=>{
+  if(me&&me.shovel_until>state.clock){mode='shovel';selected=null;radialTowerId=null;upgradeCandidate=null;renderRadial();renderSelection();return;}
+  if(await act('buy_shovel')){mode='shovel';selected=null;radialTowerId=null;upgradeCandidate=null;renderRadial();await poll();}
+};
+$('#focus').onclick=()=>{const enabled=document.body.classList.toggle('focus-mode');$('#focus').textContent=enabled?'Fokus beenden':'Fokusmodus';$('#focus').setAttribute('aria-pressed',String(enabled));};
+$('#volume').oninput=event=>gardenAudio.setVolume(Number(event.target.value)/100);
+$('#buildtab').onclick=()=>switchTab(false);$('#caretab').onclick=()=>switchTab(true);
+function switchTab(care){
+  $('#buildtools').hidden=care;$('#caretools').hidden=!care;$('#buildtab').classList.toggle('active',!care);$('#caretab').classList.toggle('active',care);
+  mode=care?'repair':'build';selected=null;radialTowerId=null;selectionKey='';updateActive();renderSelection();
+}
+document.querySelectorAll('.care-tool').forEach(button=>button.onclick=()=>{mode=button.dataset.action;selected=null;radialTowerId=null;renderRadial();selectionKey='';updateActive();renderSelection();});
+function updateActive(){
+  document.querySelectorAll('.tool').forEach(button=>button.classList.toggle('active',mode==='build'&&button.dataset.kind===kind));
+  document.querySelectorAll('.care-tool').forEach(button=>button.classList.toggle('active',mode===button.dataset.action));
+}
+function point(event){const rect=canvas.getBoundingClientRect(),px=event.clientX-rect.left,py=event.clientY-rect.top;const picked=window.gardenWorld?.ready&&!window.gardenWorld.disabled?window.gardenWorld.pickPoint(px,py):null;return{x:picked?picked.x:Math.floor(px/rect.width*24),y:picked?picked.y:Math.floor(py/rect.height*16),px,py};}
+canvas.onmousemove=event=>{
+  hover=point(event);
+  if(mode==='shovel'){if(window.gardenWorld?.ready&&!window.gardenWorld.disabled)hover.enemyId=window.gardenWorld.pickEnemy(hover.px,hover.py);$('#tooltip').hidden=true;return;}
+  if(wallStart){wallEnd=wallEndpoint(wallStart,hover);return;}
+  const tower=state?.towers.find(t=>t.x===hover.x&&t.y===hover.y);
+  if(tower){radialTowerId=tower.id;renderRadial();}
+  else if(radialTowerId&&!selected){const t=state.towers.find(t=>t.id===radialTowerId);if(!t||Math.hypot(t.x-hover.x,t.y-hover.y)>4){radialTowerId=null;renderRadial();}}
+  renderTooltip();
+};
+canvas.parentElement.onmouseleave=()=>{if(!selected){radialTowerId=null;renderRadial();}};
+document.addEventListener('keydown',event=>{if(event.key==='Escape'){selected=null;radialTowerId=null;renderRadial();}});
+function wallEndpoint(start,p){
+  let dx=p.x-start.x,dy=p.y-start.y;
+  if(Math.abs(dx)>=Math.abs(dy))dy=0;else dx=0;
+  return {x:Math.max(0,Math.min(23,start.x+Math.sign(dx)*Math.min(4,Math.abs(dx)))),y:Math.max(0,Math.min(15,start.y+Math.sign(dy)*Math.min(4,Math.abs(dy))))};
+}
+canvas.onpointerdown=event=>{
+  if(mode!=='build'||kind!=='wall'||!me||!state||!['break','wave'].includes(state.phase))return;
+  const p=point(event);if(p.x<0||p.x>23||p.y<0||p.y>15)return;if(state.towers.some(t=>t.x===p.x&&t.y===p.y))return;
+  wallStart={x:p.x,y:p.y};wallEnd={...wallStart};canvas.setPointerCapture(event.pointerId);radialTowerId=null;renderRadial();event.preventDefault();
+};
+canvas.onpointermove=event=>{if(wallStart){hover=point(event);wallEnd=wallEndpoint(wallStart,hover);}};
+canvas.onpointerup=async event=>{
+  if(!wallStart)return;
+  const start=wallStart,end=wallEndpoint(start,point(event));wallStart=null;wallEnd=null;skipClick=performance.now()+350;
+  if(canvas.hasPointerCapture(event.pointerId))canvas.releasePointerCapture(event.pointerId);
+  await act('build',{kind:'wall',x:start.x,y:start.y,ex:end.x,ey:end.y});await poll();
+};
+canvas.onpointercancel=()=>{wallStart=null;wallEnd=null;};
+canvas.onmouseleave=()=>{hover=null;$('#tooltip').hidden=true;};
+canvas.onclick=async event=>{
+  if(performance.now()<skipClick){skipClick=0;return;}
+  if(!me)return notice('Bitte zuerst der Familie beitreten.',true);
+  const p=point(event);
+  if(mode==='shovel'){
+    const hit3d=window.gardenWorld?.ready&&!window.gardenWorld.disabled?window.gardenWorld.pickEnemy(p.px,p.py):null;
+    let target=hit3d?state.enemies.find(e=>e.id===hit3d):null;
+    if(!target&&(!window.gardenWorld?.ready||window.gardenWorld?.disabled)){const x=p.px/canvas.clientWidth*24,y=p.py/canvas.clientHeight*16;target=state.enemies.filter(e=>e.layer==='surface'&&Math.hypot(e.x-x,e.y-y)<.65).sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y))[0];}
+    await act('shovel_hit',{id:target?.id||-1,x:target?.x||Math.max(0,Math.min(24,p.x+.5)),y:target?.y||Math.max(0,Math.min(16,p.y+.5))});await poll();return;
+  }
+  if(window.gardenWorld?.ready&&!window.gardenWorld.disabled&&window.gardenWorld.pickService(p.px,p.py)==='beer'){await act('buy_beer');await poll();return;}
+  if(mode!=='build'){await act(mode,{x:p.x,y:p.y});await poll();return;}
+  const tower=state.towers.find(t=>t.x===p.x&&t.y===p.y);
+  if(tower){selected=tower.id;radialTowerId=tower.id;selectionKey='';renderSelection();renderRadial();return;}
+  radialTowerId=null;renderRadial();const built=await act('build',{x:p.x,y:p.y,kind});if(built)selected=null;await poll();
+};
+function addText(tag,text,className){const el=document.createElement(tag);el.textContent=text;if(className)el.className=className;return el;}
+function renderTools(){
+  const key=JSON.stringify([state.catalog,state.specials.length>0]);if(key===toolsKey)return;toolsKey=key;
+  const target=$('#buildtools');target.replaceChildren();
+  for(const [id,c] of Object.entries(state.catalog)){
+    const button=document.createElement('button');button.className='tool';button.dataset.kind=id;
+    const icon=addText('span',icons[id]),body=document.createElement('div'),title=addText('b',c.name),price=addText('i',c.cost+(id==='wall'?' M$/Feld':' M$'));title.append(price);
+    const subtitle=document.createElement('small'),layer=addText('span',layerNames[c.layer],'layer '+c.layer);subtitle.append(layer,document.createTextNode(c.desc));body.append(title,subtitle);button.append(icon,body);
+    button.disabled=id==='bell'&&!state.specials.length;
+    button.onclick=()=>{kind=id;mode='build';selected=null;radialTowerId=null;renderRadial();selectionKey='';updateActive();renderSelection();};target.append(button);
+  }
+  updateActive();
+}
+function renderSelection(){
+  if(!state)return;
+  const tower=state.towers.find(t=>t.id===selected),own=tower&&canWork(tower.x,tower.y);
+  const key=JSON.stringify([tower,own,mode,kind,state.money,tower?.expires?Math.ceil(tower.expires-state.clock):0,state.phase]);if(key===selectionKey)return;selectionKey=key;
+  const panel=$('#selection');panel.replaceChildren();
+  if(tower){
+    const c=state.catalog[tower.kind];panel.append(addText('span',own?'HIER DARFST DU VERBESSERN':'ZUSTÄNDIGES FAMILIENBEET','selected-badge'),addText('b',c.name+' · Stufe '+tower.level));
+    panel.append(addText('p',`Reichweite ${tower.range.toFixed(1)} · Schaden ${tower.damage} · ${layerNames[c.layer]}`));
+    if(tower.kind==='wall')panel.append(addText('p','Haltbarkeit: '+Math.ceil(tower.hp)+' / '+tower.maxhp));
+    if(tower.expires)panel.append(addText('p',Math.max(0,Math.ceil(tower.expires-state.clock))+' Spielsekunden übrig'+(state.phase==='break'?' · in Planung pausiert':'')));
+    if(!own)panel.append(addText('p','Dieses Beet verbessert das zugeteilte Familienmitglied. Auf dem Rasen dürfen alle verbessern.'));
+    else if(!tower.options.length)panel.append(addText('p','Höchste Stufe erreicht.'));
+    else for(const option of tower.options){
+      const button=addText('button',option.name+' · '+option.cost+' M$');button.append(addText('small',option.detail));button.disabled=state.money<option.cost;
+      button.onclick=()=>chooseUpgrade(tower.id,option.id);panel.append(button);
+    }
+  }else if(mode==='shovel'){panel.append(addText('b','♧ Schaufelhieb'),addText('p','Gezielt auf einen oberirdischen Maulwurf klicken. Ein Hieb verjagt ihn. Höchstens ein Versuch pro Sekunde, acht Kampfsekunden pro Kauf. Auch ein Fehlschlag benötigt eine Sekunde.'));}
+  else if(mode==='repair'){panel.append(addText('b','♧ Hügel reparieren · 15 M$'),addText('p','Auf einen Hügel im Gemeinschaftsrasen oder im eigenen Beet klicken. Der dokumentierte Gartenschaden wird rückgängig gemacht. Gestohlene Flaschen kommen nicht zurück.'));}
+  else if(mode==='collapse'){panel.append(addText('b','⌁ Tunnel einstürzen · 30 M$'),addText('p','Einen Tunnelknoten auf dem Gemeinschaftsrasen oder im eigenen Beet anklicken. Für 20 Sekunden gesperrt; Gegner suchen einen anderen Weg.'));}
+  else{const c=state.catalog[kind];panel.append(addText('b',icons[kind]+' '+c.name+' · '+c.cost+' M$'),addText('p',c.desc),addText('p','Freies Feld anklicken. Mouseover öffnet den Upgrade-Ring direkt an der Anlage.'));
+    if(kind==='wall')panel.append(addText('p','Ziehen statt einzeln setzen: bis zu fünf Felder, 25 M$ je Feld. Die Reihe muss einen Tunnel kreuzen. Nur unterirdische Wege werden gesperrt.'));
+  }
+}
+function biomeAt(x,y){return state?.biomes.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h)||{id:'lawn',name:'Gemeinschaftsrasen'};}
+function canWork(x,y){if(!me)return false;const biome=biomeAt(x+.5,y+.5);return biome.id==='lawn'||state.assignments[biome.id]===me.id;}
+function onTerrace(x,y){const t=state.terrace;return x>=t.x&&x<t.x+t.w&&y>=t.y&&y<t.y+t.h;}
+function renderRadial(){
+  renderUpgradeContext();
+  const target=$('#radial'),tower=state?.towers.find(t=>t.id===radialTowerId);
+  if(!tower){target.hidden=true;radialKey='';return;}
+  const permitted=canWork(tower.x,tower.y),key=JSON.stringify([tower.id,tower.level,tower.options,permitted,tower.options.map(o=>state.money>=o.cost),canvas.clientWidth,canvas.clientHeight,window.gardenWorld?.cameraRevision||0,!!window.gardenWorld?.disabled]);
+  if(key===radialKey){target.hidden=false;return;}radialKey=key;target.replaceChildren();target.hidden=false;
+  const projected=window.gardenWorld?.ready&&!window.gardenWorld.disabled?window.gardenWorld.projectPoint(tower.x+.5,tower.y+.5,.65):null;const cx=projected?projected.x:(tower.x+.5)/24*canvas.clientWidth,cy=projected?projected.y:(tower.y+.5)/16*canvas.clientHeight;
+  const ring=document.createElement('div');ring.className='radial-ring';ring.style.left=cx+'px';ring.style.top=cy+'px';target.append(ring);
+  const label=addText('span',state.catalog[tower.kind].name+' · Stufe '+tower.level,'radial-caption');label.style.left=Math.max(90,Math.min(canvas.clientWidth-90,cx))+'px';label.style.top=Math.max(14,Math.min(canvas.clientHeight-14,cy+95))+'px';target.append(label);
+  let positions=[[cx-94,cy-75],[cx+94,cy-75]];
+  if(cx<145||cx>canvas.clientWidth-145){const px=cx<145?cx+115:cx-115,d=Math.min(75,(canvas.clientHeight-80)/2),base=Math.max(40+d,Math.min(canvas.clientHeight-40-d,cy));positions=[[px,base-d],[px,base+d]];}
+  else if(cy<115)positions=[[cx-94,cy+85],[cx+94,cy+85]];
+  tower.options.forEach((option,index)=>{
+    const button=addText('button',option.name,'radial-option');button.append(addText('strong',option.cost+' M$'),addText('small',option.detail));
+    button.title=option.detail;button.setAttribute('aria-label',option.name+' für '+option.cost+' Maulwurfdollars. '+option.detail);
+    button.style.left=Math.max(65,Math.min(canvas.clientWidth-65,positions[index][0]))+'px';button.style.top=Math.max(40,Math.min(canvas.clientHeight-40,positions[index][1]))+'px';
+    button.disabled=!permitted||state.money<option.cost;button.onclick=event=>{event.stopPropagation();chooseUpgrade(tower.id,option.id);};button.onmouseenter=()=>{if(!upgradeCandidate||upgradeCandidate.tower!==tower.id)renderUpgradeContext();};target.append(button);
+  });
+  if(!tower.options.length){label.textContent+=' · MAX';}
+  if(!permitted)label.textContent='Zuständigkeit: '+(state.players.find(p=>p.id===state.assignments[biomeAt(tower.x+.5,tower.y+.5).id])?.role||'Familienbeet');
+  const close=addText('button','×','radial-close');close.setAttribute('aria-label','Upgrade-Ring schließen');close.style.left=Math.max(14,Math.min(canvas.clientWidth-14,cx))+'px';close.style.top=Math.max(14,Math.min(canvas.clientHeight-14,cy-105))+'px';close.onclick=()=>{selected=null;radialTowerId=null;renderRadial();};target.append(close);
+}
+function chooseUpgrade(id,choice){selected=id;radialTowerId=id;upgradeCandidate={tower:id,choice};contextKey='';renderUpgradeContext();}
+function upgradePreview(t,option){
+  const c=option.id;
+  if(c==='power')return 'Trefferschaden: '+t.damage+' → '+(t.damage+(t.kind==='sound'?9:12));
+  if(c==='reach')return 'Reichweite: '+t.range.toFixed(1)+' → '+(t.range+1.2).toFixed(1)+' Felder';
+  if(c==='speed')return 'Feuerpause: '+t.cooldown.toFixed(2)+' → '+(t.cooldown*.65).toFixed(2)+' Sekunden';
+  if(c==='armor')return 'Haltbarkeit: '+Math.ceil(t.hp)+'/'+t.maxhp+' → '+Math.ceil(t.hp+180)+'/'+(t.maxhp+180);
+  if(c==='fast')return 'Bau sofort fertig, maximale Haltbarkeit: '+t.maxhp+' → '+(t.maxhp+70);
+  if(c==='duration')return 'Restlaufzeit: '+Math.max(0,Math.ceil(t.expires-state.clock))+' → '+(Math.max(0,Math.ceil(t.expires-state.clock))+25)+' Kampfsekunden';
+  if(c==='hold'){const base=t.kind==='net'?2:t.kind==='foam'?5:1.6,extra=t.kind==='net'?1.5:t.kind==='foam'?3:2;return 'Wirkdauer: '+(base+t.hold).toFixed(1)+' → '+(base+t.hold+extra).toFixed(1)+' Sekunden';}
+  return option.detail;
+}
+function renderUpgradeContext(){
+  const panel=$('#upgrade-context'),tower=state?.towers.find(t=>t.id===radialTowerId);
+  if(!tower){panel.hidden=true;contextKey='';return;}
+  const allowed=canWork(tower.x,tower.y),option=tower.options.find(o=>upgradeCandidate?.tower===tower.id&&o.id===upgradeCandidate.choice),key=JSON.stringify([tower.id,tower.level,tower.options,option?.id,allowed,state.money,canvas.clientWidth,canvas.clientHeight,window.gardenWorld?.cameraRevision,window.gardenWorld?.disabled]);
+  if(key===contextKey){panel.hidden=false;return;}contextKey=key;panel.replaceChildren();panel.hidden=false;
+  const projected=window.gardenWorld?.ready&&!window.gardenWorld.disabled?window.gardenWorld.projectPoint(tower.x+.5,tower.y+.5,.65):{x:(tower.x+.5)/24*canvas.clientWidth,y:(tower.y+.5)/16*canvas.clientHeight};
+  const left=projected.x+150+280<canvas.clientWidth?projected.x+145:projected.x-425;panel.style.left=Math.max(8,Math.min(canvas.clientWidth-288,left))+'px';panel.style.top=Math.max(8,Math.min(canvas.clientHeight-330,projected.y-140))+'px';
+  panel.append(addText('h3',state.catalog[tower.kind].name+' · Stufe '+tower.level),addText('p','Aktuell: Schaden '+tower.damage+' · Reichweite '+tower.range.toFixed(1)+' Felder · '+layerNames[state.catalog[tower.kind].layer],'upgrade-current'));
+  const close=addText('button','×','upgrade-close');close.setAttribute('aria-label','Upgrade-Kontext schließen');close.onclick=()=>{selected=null;radialTowerId=null;upgradeCandidate=null;renderRadial();};panel.append(close);
+  if(!allowed){panel.append(addText('p','Dieses Beet verwaltet ein anderes Familienmitglied. Auf dem Rasen dürfen alle verbessern.'));return;}
+  if(!tower.options.length){panel.append(addText('p','Maximale Ausbaustufe erreicht.'));return;}
+  panel.append(addText('p','Erst eine Verbesserung auswählen. Geld wird erst mit der Bestätigung ausgegeben.'));
+  for(const o of tower.options){const b=addText('button',o.name+' · '+o.cost+' M$','upgrade-choice'+(o.id===option?.id?' chosen':''));b.append(addText('small','Stufe '+tower.level+' → '+(tower.level+1)+' · '+upgradePreview(tower,o)),addText('small',o.detail));b.disabled=state.money<o.cost;b.onclick=()=>chooseUpgrade(tower.id,o.id);panel.append(b);}
+  if(option)panel.append(addText('p',upgradePreview(tower,option),'upgrade-preview'));
+  const buy=addText('button',option?'Für '+option.cost+' M$ ausbauen':'Verbesserung auswählen','upgrade-confirm');buy.disabled=!option||state.money<option.cost;buy.onclick=async()=>{if(!option)return;await act('upgrade',{id:tower.id,choice:option.id});upgradeCandidate=null;contextKey='';radialKey='';selectionKey='';await poll();};panel.append(buy);const height=Math.min(panel.scrollHeight||370,canvas.clientHeight-16);panel.style.top=Math.max(8,Math.min(canvas.clientHeight-height-8,projected.y-140))+'px';
+}
+function renderAssignments(){
+  const host=me?.id===state.host,key=JSON.stringify([state.players,state.assignments,state.phase,host]);if(key===assignmentKey)return;assignmentKey=key;
+  const target=$('#assignments');target.replaceChildren();target.append(addText('b','Beet-Zuständigkeiten'),addText('p','Gemeinschaftsrasen: alle dürfen bauen, verbessern und reparieren.','common-note'));
+  for(const biome of state.biomes){const row=document.createElement('div');row.className='area-row';const label=addText('label',biome.name);row.append(label);
+    if(host&&state.phase==='lobby'){const select=document.createElement('select');select.setAttribute('aria-label',biome.name+' zuständig');for(const player of state.players){const option=addText('option',player.role);option.value=player.id;option.selected=state.assignments[biome.id]===player.id;select.append(option);}select.onchange=async()=>{await act('assign',{biome:biome.id,owner:select.value});await poll();};row.append(select);}
+    else row.append(addText('span',state.players.find(p=>p.id===state.assignments[biome.id])?.role||'Wird beim Beitritt zugeteilt'));target.append(row);
+  }
+}
+function renderTooltip(){
+  const tooltip=$('#tooltip');if(!hover||!state){tooltip.hidden=true;return;}
+  if(window.gardenWorld?.ready&&!window.gardenWorld.disabled&&window.gardenWorld.pickService(hover.px,hover.py)==='beer'){tooltip.replaceChildren(addText('b','Tankstelle · +1 Bier'),addText('span','150 M$ · maximal 20 Flaschen. Zum Nachkaufen anklicken.'));tooltip.style.left=Math.min(hover.px+10,Math.max(0,canvas.clientWidth-265))+'px';tooltip.style.top=Math.max(0,hover.py-90)+'px';tooltip.hidden=false;return;}
+  const tower=state.towers.find(t=>t.x===hover.x&&t.y===hover.y);
+  const hill=state.hills.find(h=>Math.floor(h.x)===hover.x&&Math.floor(h.y)===hover.y);
+  if(!tower&&!hill){tooltip.hidden=true;return;}
+  if(tower){tooltip.hidden=true;return;}
+  tooltip.replaceChildren();
+  if(tower){
+    tooltip.append(addText('b',state.catalog[tower.kind].name+' · Stufe '+tower.level),addText('span','Reichweite '+tower.range.toFixed(1)+' · '+layerNames[state.catalog[tower.kind].layer]));
+    for(const option of tower.options)tooltip.append(addText('span',option.name+' · '+option.cost+' M$ — '+option.detail));
+    tooltip.append(addText('span',tower.options.length?'Anklicken, dann Upgrade auswählen.':'Höchste Stufe erreicht.'));
+  }else tooltip.append(addText('b','Maulwurfshügel · '+hill.biome),addText('span','Schaden: '+hill.damage+' Gartenleben. Reparatur: 15 M$.'),addText('span','Gartenpflege → Hügel reparieren auswählen.'));
+  tooltip.style.left=Math.min(hover.px+15,Math.max(0,canvas.clientWidth-265))+'px';tooltip.style.top=Math.max(0,hover.py-100)+'px';tooltip.hidden=false;
+}
+function renderUI(){
+  const s=state,host=me?.id===s.host,n=s.players.length;$('#join').hidden=!!me;
+  const phaseText={lobby:'Die Familie versammelt sich',break:s.wave===5?'Nachspiel vorbereiten':s.wave?'Durchatmen & Garten pflegen':'Die erste Bauphase',wave:s.finale?'Nachspiel: die letzten Bierdiebe':s.wave===1?'Rekrutenrunde · Verteidigung erproben':'Unter dem Garten wird marschiert',won:'Garten und Bier gerettet!',lost:s.bottles===0?'Der Kasten ist leer!':'Der Garten ist umgegraben!'};
+  $('#phase').textContent=phaseText[s.phase];$('#health').textContent=s.health+' ♥';$('#money').textContent=s.money+' M$';$('#bottles').textContent=s.bottles+' / 20';$('#wave').textContent=s.finale?'NACHSPIEL':s.wave+' / 5';$('#count').textContent=n+' / 8';
+  $('#marks').textContent=me?me.marks+' / 50 Marken übrig · '+me.invested+' eingesetzt':'50 Einsatzmarken pro Person';$('#rate').textContent='1 Marke = '+s.factor+' Maulwurfdollars';
+  $('#investment').max=me?.marks||0;$('#investment').disabled=!me||!['break','wave'].includes(s.phase)||me.marks===0;$('#invest').disabled=$('#investment').disabled;
+  $('#factorform').hidden=!host||s.phase!=='lobby';if(document.activeElement!==$('#factor'))$('#factor').value=s.factor;
+  const areas=s.biomes.filter(b=>s.assignments[b.id]===me?.id).map(b=>b.name);$('#ownership').textContent=me?'Rasen: alle · Deine Beete: '+(areas.join(', ')||'keine, dafür Gemeinschaftsrasen'):'Rasen für alle · Beet-Zuteilung in der Lobby';
+  $('#advance').hidden=!host||!['lobby','break'].includes(s.phase);$('#advance').disabled=s.phase==='lobby'&&n<2;$('#advance').textContent=s.phase==='lobby'?'Familienrunde starten':s.wave===5?'Nachspiel freigeben ⚑':`Welle ${s.wave+1} freigeben ⚑`;
+  $('#reset').hidden=!host||s.phase==='lobby';$('#leave').hidden=!me||s.phase!=='lobby';
+  if(Date.now()>errorUntil)notice(s.log);
+  const banner=$('#special');banner.hidden=!s.specials.length;if(s.specials.length){const v=s.specials[0];banner.textContent='★ BETRUNKENE RÜCKKEHRER · '+v.name+' — '+v.hint;}
+  $('#focus').disabled=!me;
+  const below=s.towers.filter(t=>t.kind==='sound').length,above=s.towers.filter(t=>['gnome','net'].includes(t.kind)).length;$('#defense-check').textContent='Abwehrcheck: '+below+' unterirdisch · '+above+' oberirdisch'+(!below?' — Sonar ergänzen.':!above?' — Zwerge oder Netze ergänzen.':' — beide Ebenen abgedeckt.');$('#defense-check').classList.toggle('warning',!below||!above);
+  const fight=['break','wave'].includes(s.phase),active=me&&me.shovel_until>s.clock,canShovel=s.phase==='wave'&&s.enemies.some(e=>e.layer==='surface'&&e.hp>0);
+  $('#buy-beer').disabled=!me||!fight||s.bottles>=20||s.money<150;
+  $('#buy-shovel').disabled=!me||(!active&&(!canShovel||s.money<50));$('#buy-shovel').classList.toggle('shovel-active',!!active);$('#buy-shovel').textContent=active?'♧ Schaufel wählen · aktiv':'♧ Schaufel kaufen · 50 M$';
+  $('#shovel-status').textContent=active?Math.max(0,me.shovel_until-s.clock).toFixed(1)+' s übrig · '+(me.shovel_next>s.clock?'nächster Hieb in '+Math.ceil(me.shovel_next-s.clock)+' s':'Hieb bereit'):'8 Kampfsekunden · maximal ein Hieb pro Sekunde';
+  if(mode==='shovel'&&!active){mode='build';selectionKey='';}
+  canvas.style.cursor=mode==='shovel'&&me?.shovel_next>s.clock?'not-allowed':'crosshair';
+
+  $('#dockstatus').textContent=host?(s.phase==='wave'?'Welle läuft · '+s.enemies.length+' Maulwürfe im Garten':s.phase==='break'?'Bereit zum Planen · Verbrauchsmittel pausieren':'Du steuerst die Familienrunde'):'Die Wellen steuert der Gastgeber.';
+  renderTools();renderSelection();renderAssignments();
+  const rkey=JSON.stringify([s.players,me?.id,s.phase]);
+  if(rkey!==rosterKey){
+    rosterKey=rkey;const roster=$('#players');roster.replaceChildren();
+    s.players.forEach((p,i)=>{const row=document.createElement('div');row.className='person';const avatar=addText('span',p.name.slice(0,1).toUpperCase(),'avatar');avatar.style.background=colors[i];const info=document.createElement('div');info.append(addText('b',p.name+(p.id===me?.id?' (du)':'')),addText('small',p.role+(p.id===s.host?' · Gastgeber':'')));
+      const award=['won','lost'].includes(s.phase)?(p.repaired?'♧ Rasenretter':p.assists?'🤝 Nachbarschaftsheld':p.marks>=20?'🐷 Sparfuchs':'♟ Gartenarchitekt'):'🔧 '+p.built+' gebaut';
+      const badge=addText('span',award+' · '+p.kills+' abgewehrt · '+p.repaired+' repariert','badge');row.append(avatar,info,badge);roster.append(row);});
+  }
+  const hkey=JSON.stringify([me?.id,Math.max(0,Math.ceil((me?.help_at||0)-s.clock)),s.phase,s.players.length]);
+  if(hkey!==helpKey){helpKey=hkey;const help=$('#help');help.replaceChildren();if(me&&['break','wave'].includes(s.phase)){const i=s.players.indexOf(me);s.players.map((_,j)=>j).filter(j=>j!==i).forEach(j=>{const cd=Math.ceil(me.help_at-s.clock),b=addText('button',cd>0?'Nachbarschaftshilfe in '+cd+' s':'☞ '+s.players[j].role+' unterstützen');b.disabled=cd>0;b.onclick=()=>act('help',{lane:j});help.append(b);});}}
+}
+
+// Canvas illustration uses deterministic patterns: the garden looks the same to every client.
+const sx=50,sy=50;
+function ellipse(x,y,rx,ry,fill,angle=0){ctx.fillStyle=fill;ctx.beginPath();ctx.ellipse(x,y,rx,ry,angle,0,Math.PI*2);ctx.fill();}
+function roundRect(x,y,w,h,r,fill){ctx.fillStyle=fill;ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fill();}
+function flower(x,y,color,size=4){for(let j=0;j<5;j++){const a=j*Math.PI*2/5;ellipse(x+Math.cos(a)*size,y+Math.sin(a)*size,size*.6,size*.6,color);}ellipse(x,y,size*.5,size*.5,'#e8c369');}
+function drawTerrain(){
+  ctx.fillStyle='#c5d49a';ctx.fillRect(0,0,1200,800);
+  for(let y=0;y<16;y++)for(let x=0;x<24;x++){ctx.fillStyle=(x+y)%2?'#bdce913a':'#dfebad30';ctx.fillRect(x*50,y*50,50,50);}
+  for(let i=0;i<600;i++){const x=(i*173+23)%1200,y=(i*97+30)%800;ctx.strokeStyle=i%3?'#6b944a30':'#e9efb83d';ctx.beginPath();ctx.moveTo(x-2,y+3);ctx.lineTo(x,y-3);ctx.lineTo(x+2,y+3);ctx.stroke();}
+  for(const b of state?.biomes||[]){
+    const x=b.x*sx,y=b.y*sy,w=b.w*sx,h=b.h*sy;
+    roundRect(x-7,y-7,w+14,h+14,14,'#4b653429');
+    roundRect(x-3,y-3,w+6,h+6,12,b.id==='veg'?'#aa8959':b.id==='rose'?'#a2b375':b.id==='flower'?'#b2bf83':'#9eaf77');
+    roundRect(x+3,y+3,w-6,h-6,9,b.id==='veg'?'#8b6b44':b.id==='rose'?'#aabd7a':b.id==='flower'?'#bcc98e':'#a7bc81');
+    if(b.id==='veg'){
+      for(let row=0;row<4;row++){ctx.strokeStyle='#6d523d';ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(x+18,y+26+row*44);ctx.lineTo(x+w-18,y+26+row*44);ctx.stroke();
+        for(let col=0;col<9;col++){const px=x+25+col*36,py=y+25+row*44;ellipse(px,py,10,5,'#435c35');ellipse(px-3,py-4,4,8,row%2?'#93ad59':'#6e984e',-.5);ellipse(px+3,py-4,4,8,'#abc976',.5);}}
+      ctx.lineWidth=1;
+    }else if(b.id==='rose'){
+      for(let j=0;j<24;j++){const px=x+24+(j%8)*43,py=y+34+Math.floor(j/8)*58;ellipse(px,py,16,11,'#5f7e45');flower(px-4,py-5,j%3?'#d48d93':'#f2c5ac',7);flower(px+10,py+1,'#ba6c7e',5);}
+    }else if(b.id==='flower'){
+      for(let j=0;j<65;j++){const px=x+12+(j*71)%(w-24),py=y+12+(j*47)%(h-24);flower(px,py,['#efe2a5','#be9bc8','#efb38c','#f6f1d7'][j%4],4+j%3);}
+    }else{
+      for(let j=0;j<6;j++){const px=x+60+(j%3)*95,py=y+50+Math.floor(j/3)*95;ellipse(px+5,py+14,36,16,'#51673f25');ctx.fillStyle='#8d7353';ctx.fillRect(px-4,py,8,25);ellipse(px,py-6,30,25,'#6d8c51');ellipse(px-8,py-15,19,17,'#91ac67');for(let k=0;k<4;k++)ellipse(px-18+k*10,py-2+(k%2)*9,4,4,'#d9a369');}
+    }
+    ctx.font='bold 11px system-ui';const owner=state.players.find(p=>p.id===state.assignments[b.id]);const color=colors[Math.max(0,state.players.indexOf(owner))];ctx.strokeStyle=color;ctx.lineWidth=3;ctx.strokeRect(x-3,y-3,w+6,h+6);ctx.lineWidth=1;
+    const label=b.name.toUpperCase()+' · '+(b.damage)+' ♥ · '+(owner?.role||'ZU TEILEN');const tw=ctx.measureText(label).width;
+    roundRect(x+8,y+h-25,tw+16,19,5,'#fff4d6cf');ctx.fillStyle='#536247';ctx.fillText(label,x+16,y+h-12);
+  }
+  // A low fence frames the scene without hiding the entry points.
+  ctx.strokeStyle='#ded5a2';ctx.lineWidth=5;ctx.strokeRect(7,7,1186,786);ctx.lineWidth=1;
+  for(let i=0;i<24;i++){ctx.fillStyle='#d0bf8c';ctx.fillRect(i*50+21,1,7,15);ctx.fillRect(i*50+21,784,7,15);}
+}
+function drawTunnels(){
+  if(!state)return;
+  if($('#tunnelview').checked){
+    ctx.strokeStyle='#6e805b70';ctx.lineWidth=11;ctx.lineCap='round';
+    for(const [ax,ay,bx,by] of state.traces||[]){ctx.beginPath();ctx.moveTo((ax+.5)*50,(ay+.5)*50);ctx.lineTo((bx+.5)*50,(by+.5)*50);ctx.stroke();}
+    ctx.strokeStyle='#cfdb9a9c';ctx.lineWidth=3;
+    for(const [ax,ay,bx,by] of state.traces||[]){ctx.beginPath();ctx.moveTo((ax+.5)*50,(ay+.5)*50-3);ctx.lineTo((bx+.5)*50,(by+.5)*50-3);ctx.stroke();}
+  }
+  ctx.lineWidth=1;ctx.lineCap='butt';
+  if(mode==='collapse'||mode==='build'&&kind==='wall')for(const [x,y] of state.tunnels)ellipse((x+.5)*50,(y+.5)*50,4,4,'#4f8f9c78');
+  for(const c of state.collapsed){const x=(c.x+.5)*50,y=(c.y+.5)*50;ellipse(x,y,21,15,'#665949');ctx.strokeStyle='#ceb98d';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(x-10,y-8);ctx.lineTo(x+10,y+8);ctx.moveTo(x+10,y-8);ctx.lineTo(x-10,y+8);ctx.stroke();ctx.lineWidth=1;}
+}
+function drawOwners(){
+  roundRect(25,24,225,25,7,'#f6f2d8dd');ctx.fillStyle='#506d43';ctx.font='bold 11px system-ui';ctx.fillText('GEMEINSCHAFTSRASEN · FÜR ALLE',36,41);
+}
+function drawTerrace(){
+  if(!state)return;const t=state.terrace,x=t.x*50,y=t.y*50,w=t.w*50,h=t.h*50;
+  roundRect(x-8,y-8,w+16,h+16,12,'#827f6d');roundRect(x-3,y-3,w+6,h+6,8,'#d8d1b8');
+  for(let row=0;row<t.h;row++)for(let col=0;col<t.w;col++){roundRect(x+col*50+2,y+row*50+2,46,46,3,(row+col)%2?'#c4beaa':'#d2cbb4');ctx.strokeStyle='#b2ac99';ctx.beginPath();ctx.moveTo(x+col*50+7,y+row*50+38);ctx.lineTo(x+col*50+35,y+row*50+38);ctx.stroke();}
+  ctx.font='bold 10px system-ui';roundRect(x+10,y-27,w-20,18,5,'#eee8d1');ctx.fillStyle='#696f58';ctx.textAlign='center';ctx.fillText('TERRASSE · NUR OBERIRDISCH ERREICHBAR',x+w/2,y-14);ctx.textAlign='left';
+}
+function drawHill(h){
+  const x=h.x*50,y=h.y*50;ellipse(x+4,y+15,32,12,'#36503124');
+  const g=ctx.createLinearGradient(x,y-23,x,y+19);g.addColorStop(0,'#bd9569');g.addColorStop(.55,'#95704c');g.addColorStop(1,'#715339');ctx.fillStyle=g;ctx.beginPath();ctx.moveTo(x-31,y+10);ctx.quadraticCurveTo(x-19,y+1,x-15,y-11);ctx.quadraticCurveTo(x-5,y-33,x+10,y-18);ctx.quadraticCurveTo(x+24,y-2,x+32,y+12);ctx.quadraticCurveTo(x,y+28,x-31,y+10);ctx.fill();
+  ellipse(x+2,y-8,8,5,'#4b4030');ctx.strokeStyle='#d7b68a';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x-19,y+5);ctx.lineTo(x-13,y-7);ctx.moveTo(x+16,y+5);ctx.lineTo(x+12,y-4);ctx.stroke();ctx.lineWidth=1;
+  for(let k=0;k<4;k++)ellipse(x-24+k*15,y+15+(k%2)*3,3,2,'#896442');
+}
+function drawCrate(){
+  if(!state)return;const x=12.5*50,y=8.5*50;ctx.save();ctx.translate(x,y);
+  ellipse(4,38,92,27,'#40533425');roundRect(-87,-57,174,121,16,'#ebdfb2');roundRect(-76,-51,152,104,8,'#554d32');
+  for(let i=0;i<20;i++){
+    const px=-60+(i%5)*30,py=-34+Math.floor(i/5)*22;ellipse(px,py+5,10,6,'#302f24');
+    if(i<state.bottles){roundRect(px-6,py-10,12,21,3,'#547044');ctx.fillStyle='#375434';ctx.fillRect(px-3,py-16,6,8);ctx.fillStyle='#dfbb60';ctx.fillRect(px-4,py-17,8,3);ctx.fillStyle='#eddb9d';ctx.fillRect(px-5,py,10,6);ctx.fillStyle='#9aba70';ctx.fillRect(px-4,py-8,2,8);}
+    else{ctx.strokeStyle='#a69562';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(px,py+1,8,9,0,0,7);ctx.stroke();ctx.lineWidth=1;}
+  }
+  ctx.fillStyle='#b9813e';ctx.fillRect(-78,35,156,23);ctx.fillRect(-81,-50,8,108);ctx.fillRect(73,-50,8,108);ctx.fillStyle='#f5df9d';ctx.textAlign='center';ctx.font='bold 13px system-ui';ctx.fillText('FREYSE · FEIERABENDBIER',0,51);
+  roundRect(-57,62,114,23,7,state.bottles<6?'#a85b42':'#f4edcf');ctx.fillStyle=state.bottles<6?'#fff6df':'#35513b';ctx.font='bold 13px system-ui';ctx.fillText(state.bottles+' / 20 FLASCHEN',0,78);ctx.textAlign='left';ctx.restore();
+}
+function drawTower(t){
+  const x=(t.x+.5)*50,y=(t.y+.5)*50;ctx.save();ctx.translate(x,y);ctx.globalAlpha=t.ready>state.clock?.45:1;ellipse(3,16,22,8,'#3d553b28');
+  if(t.kind==='sound'){
+    roundRect(-7,-3,14,21,4,'#dfd6a3');ctx.strokeStyle='#466b54';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,17);ctx.lineTo(0,-17);ctx.stroke();ellipse(0,-14,13,11,'#e8e1b1');ellipse(0,-14,6,5,'#436a52');ctx.lineWidth=1;
+    
+  }else if(t.kind==='hair'){ellipse(0,2,20,12,'#e1c58e');ctx.strokeStyle='#81613f';ctx.lineWidth=3;for(let k=-3;k<=3;k++){ctx.beginPath();ctx.moveTo(k*4-4,-10);ctx.quadraticCurveTo(k*5+7,0,k*4-3,13);ctx.stroke();}ctx.lineWidth=1;}
+  else if(t.kind==='wall'){roundRect(-23,-14,46,30,4,'#7d8b85');ctx.strokeStyle='#d4d9c1';for(let k=-17;k<23;k+=8){ctx.beginPath();ctx.moveTo(k,-14);ctx.lineTo(k,16);ctx.stroke();}ctx.fillStyle='#314b3c';ctx.fillRect(-23,20,46,4);ctx.fillStyle='#e4c577';ctx.fillRect(-23,20,46*Math.max(0,t.hp/t.maxhp),4);}
+  else if(t.kind==='gnome'){ellipse(0,5,13,15,'#5f8790');ellipse(0,-8,11,9,'#e6c09c');ctx.fillStyle='#bf785c';ctx.beginPath();ctx.moveTo(-15,-12);ctx.lineTo(2,-37);ctx.lineTo(13,-12);ctx.closePath();ctx.fill();ctx.fillStyle='#f2edd4';ctx.beginPath();ctx.moveTo(-10,-4);ctx.lineTo(10,-4);ctx.lineTo(1,13);ctx.closePath();ctx.fill();ellipse(1,-8,4,4,'#d99f80');}
+  else if(t.kind==='sprinkler'){roundRect(-14,2,28,12,5,'#6d8e76');ctx.strokeStyle='#4e6e68';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(0,8);ctx.lineTo(0,-13);ctx.moveTo(-13,-10);ctx.lineTo(13,-10);ctx.stroke();ctx.lineWidth=1;ctx.strokeStyle='#b7e3e8';for(let k=-2;k<=2;k++){ctx.beginPath();ctx.moveTo(k*4,-12);ctx.quadraticCurveTo(k*15,-38,k*22,-5);ctx.stroke();}}
+  else if(t.kind==='net'){ctx.strokeStyle='#b2a074';ctx.lineWidth=3;ctx.beginPath();ctx.ellipse(0,-1,21,15,0,0,7);ctx.stroke();ctx.lineWidth=1;for(let k=-12;k<=12;k+=6){ctx.beginPath();ctx.moveTo(k,-13);ctx.lineTo(k,12);ctx.moveTo(-18,k*.8);ctx.lineTo(18,k*.8);ctx.stroke();}}
+  else if(t.kind==='foam'){roundRect(-12,-3,24,22,5,'#aa9eb7');ctx.fillStyle='#666978';ctx.fillRect(-5,-11,10,10);for(let k=0;k<4;k++)ellipse(-12+k*8,-17-(k%2)*7,9,7,'#e0d8eeb0');}
+  else{ctx.fillStyle='#b7a36f';ctx.fillRect(-3,-17,6,34);ctx.fillStyle='#d8b758';ctx.beginPath();ctx.moveTo(-14,0);ctx.quadraticCurveTo(-12,-24,0,-24);ctx.quadraticCurveTo(12,-24,14,0);ctx.closePath();ctx.fill();ellipse(0,3,17,5,'#e8cf7d');ellipse(0,8,4,4,'#9d7d47');}
+  if(t.ready>state.clock){ctx.font='bold 12px system-ui';ctx.fillStyle='#364a35';ctx.fillText('⌛ '+Math.ceil(t.ready-state.clock),-15,-31);}
+  else{ctx.font='bold 10px system-ui';ctx.fillStyle='#fff6d4';ctx.shadowColor='#405035';ctx.shadowBlur=3;ctx.fillText('★'.repeat(t.level),-10,-30);ctx.shadowBlur=0;}
+  if(t.hp<t.maxhp){
+    ctx.strokeStyle='#473d37';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(-12,-12);ctx.lineTo(-3,-3);ctx.lineTo(-7,5);ctx.lineTo(4,13);if(t.hp/t.maxhp<.5){ctx.moveTo(13,-8);ctx.lineTo(4,0);ctx.lineTo(10,8);}ctx.stroke();ctx.lineWidth=1;
+    ctx.fillStyle='#593b34';ctx.fillRect(-24,30,48,6);ctx.fillStyle=t.hp/t.maxhp<.35?'#cb6c49':'#e0bb60';ctx.fillRect(-24,30,48*Math.max(0,t.hp/t.maxhp),6);
+    ctx.fillStyle='#fff3cf';ctx.font='bold 9px system-ui';ctx.fillText(Math.max(0,Math.ceil(t.hp))+' / '+t.maxhp+' HP',-25,46);
+  }
+  if(t.expires){ctx.fillStyle='#304d3c';ctx.fillRect(-20,26,40,3);ctx.fillStyle='#dfbc69';ctx.fillRect(-20,26,Math.min(40,(t.expires-state.clock)/50*40),3);}
+  ctx.restore();
+}
+function drawEnemy(e){
+  const x=e.x*50,y=e.y*50,wobble=Math.sin(Date.now()/100+e.id),party=e.kind==='party';ctx.save();ctx.translate(x,y);
+  if(e.layer==='underground'){
+    ctx.rotate(e.angle);ellipse(-12,4,27,11,'#74894b45');const g=ctx.createLinearGradient(0,-12,0,13);g.addColorStop(0,'#dde6ad');g.addColorStop(.35,'#b1c27f');g.addColorStop(1,'#78964e');ellipse(0,wobble,22,12,g);ctx.strokeStyle='#e3ebbc';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(-2,-4+wobble,15,5,0,Math.PI,2*Math.PI);ctx.stroke();ctx.lineWidth=1;
+    if(party){ctx.fillStyle='#af81b5';ctx.beginPath();ctx.moveTo(3,-10);ctx.lineTo(11,-21);ctx.lineTo(17,-9);ctx.fill();}
+  }else{
+    ellipse(3,16,24,8,'#40533626');if(Math.cos(e.angle)<0)ctx.scale(-1,1);
+    ellipse(-2,wobble,20,15,e.flash>state.clock?'#f4dca0':party?'#8e7d9b':'#8e7c64');ellipse(18,4+wobble,10,6,'#d2af97');ellipse(10,-3+wobble,2,2,'#2e352d');ellipse(-15,12,6,4,'#bea08a');ellipse(6,14,6,4,'#bea08a');
+    ctx.fillStyle=party?'#9c68ae':e.kind==='officer'?'#bb9258':'#58734f';ctx.beginPath();ctx.ellipse(-3,-10,18,10,0,Math.PI,Math.PI*2);ctx.fill();ctx.fillRect(-23,-10,39,4);ellipse(-3,-17,3,3,'#e5ca77');
+    if(party){ctx.font='17px system-ui';ctx.fillStyle=e.sober?'#e3d8ad':'#f0d27b';ctx.fillText(e.sober?'✓':'✦',-6,-31);if(!e.sober){ctx.rotate(Math.sin(Date.now()/240+e.id)*.09);ctx.strokeStyle='#cfabc8';ctx.setLineDash([2,5]);ctx.beginPath();ctx.ellipse(-2,-27,22,7,0,0,7);ctx.stroke();ctx.setLineDash([]);}}
+  }
+  ctx.restore();
+  if(e.stun>state.clock){ctx.fillStyle='#fcf1bc';ctx.font='bold 20px system-ui';ctx.fillText('✦',x-8,y-26);}
+  if(e.slow>state.clock){ctx.strokeStyle='#bde0e0';ctx.beginPath();ctx.ellipse(x,y+7,26,13,0,0,7);ctx.stroke();}
+  if(e.hp<e.maxhp){ctx.fillStyle='#596e43';ctx.fillRect(x-18,y+26,36,3);ctx.fillStyle='#f2d494';ctx.fillRect(x-18,y+26,36*e.hp/e.maxhp,3);}
+}
+function drawEffects(){
+  if(!state)return;const now=performance.now();
+  for(const event of state.events){const seen=eventSeen.get(event.id);if(seen===undefined)continue;const age=(now-seen)/1000;if(age<0||age>1.1)continue;const x=event.x*50,y=event.y*50;
+    ctx.save();ctx.globalAlpha=1-age/1.1;
+    if(event.kind==='fire'){
+      const tx=event.tx*50,ty=event.ty*50;
+      if(event.weapon==='sound'||event.weapon==='bell'){
+        ctx.strokeStyle=event.weapon==='sound'?'#fff6bb':'#e3c4f3';ctx.lineWidth=3;
+        for(let i=0;i<3;i++){const radius=((age+i*.18)%1)*event.radius*50;if(radius>5){ctx.beginPath();ctx.arc(x,y,radius,0,Math.PI*2);ctx.stroke();}}
+        ctx.strokeStyle='#f4db7e';ctx.setLineDash([5,7]);ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(tx,ty);ctx.stroke();ctx.setLineDash([]);
+      }else if(event.weapon==='sprinkler'){
+        ctx.strokeStyle='#a8dce9';ctx.fillStyle='#b8e6e524';ctx.beginPath();ctx.arc(x,y,event.radius*50*Math.min(1,age*2+.2),0,Math.PI*2);ctx.fill();ctx.stroke();
+      }else if(event.weapon==='net'){
+        ctx.strokeStyle='#eee3b4';ctx.lineWidth=2;for(let d=-15;d<=15;d+=10){ctx.beginPath();ctx.moveTo(tx+d,ty-20);ctx.lineTo(tx+d,ty+20);ctx.moveTo(tx-20,ty+d);ctx.lineTo(tx+20,ty+d);ctx.stroke();}
+      }else if(event.weapon==='foam'){
+        for(let j=0;j<5;j++)ellipse(x+Math.cos(j*1.3)*age*event.radius*35,y+Math.sin(j*1.3)*age*event.radius*35,20+age*18,15+age*12,'#d9c9e866');
+      }else{
+        ctx.strokeStyle=event.weapon==='hair'?'#d0aa74':'#f9df9a';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(tx,ty);ctx.stroke();
+        if(event.weapon==='gnome'){ellipse(x+(tx-x)*Math.min(1,age*5),y+(ty-y)*Math.min(1,age*5),6,6,'#ffefb5');}
+      }
+    }
+    if(event.kind==='shovel_hit'||event.kind==='shovel_miss'){ctx.fillStyle='#ffe8a2';ctx.font='bold 24px system-ui';ctx.fillText(event.kind==='shovel_hit'?'PLÖPP!':'DANEBEN',x-25,y-25-age*20);ctx.strokeStyle='#d7b984';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(x+30,y-50);ctx.lineTo(x,y);ctx.stroke();}
+    if(event.kind==='hit'||event.kind==='miss'){
+      ctx.fillStyle=event.kind==='hit'?'#fff6c9':'#e4e4d3';ctx.font='bold 15px system-ui';ctx.shadowColor='#35513a';ctx.shadowBlur=4;ctx.fillText(event.kind==='hit'?'−'+event.damage:'DANEBEN',x-12,y-28-age*25);ctx.shadowBlur=0;
+    }
+    if(event.kind==='infrastructure'||event.kind==='destroyed'){
+      ctx.fillStyle=event.kind==='destroyed'?'#a34f39':'#e9b16e';ctx.font='bold 13px system-ui';ctx.fillText(event.kind==='destroyed'?'BARRIERE DURCHBROCHEN':'WIRD UNTERGRABEN',x-62,y-35-age*22);
+      for(let i=0;i<5;i++)ellipse(x+Math.cos(i)*age*30,y+Math.sin(i)*age*20,5,3,'#b6976e');
+    }
+    if(['emerge','collapse','repair','foam','repelled','steal','bell'].includes(event.kind)){
+      ctx.strokeStyle=event.kind==='repair'?'#eff8be':event.kind==='foam'?'#e0d4f4':'#f8e6b5';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,y,12+age*25,7+age*13,0,0,7);ctx.stroke();
+      if(event.kind==='steal'){ctx.fillStyle='#a84c39';ctx.font='bold 20px system-ui';ctx.fillText('−1 BIER',x-35,y-65-age*20);}
+      if(event.kind==='repair'){ctx.fillStyle='#ecf8d0';ctx.font='bold 16px system-ui';ctx.fillText('REPARIERT',x-42,y-35-age*20);}
+      if(event.kind==='repelled'||event.kind==='bell')for(let j=0;j<7;j++){ctx.fillStyle=['#e7b268','#b38dbb','#d4dfae'][j%3];ctx.fillRect(x+Math.cos(j)*age*40,y-8+Math.sin(j)*age*35,5,3);}
+    }
+    ctx.restore();
+  }
+}
+function drawWarnings(){
+  for(const w of state?.warnings||[]){const x=Math.max(24,Math.min(1176,w.x*50)),y=Math.max(28,Math.min(772,w.y*50));ctx.fillStyle=Math.sin(Date.now()/130)>0?(w.party?'#9965a6':'#bb563b'):'#edba6d';ctx.beginPath();ctx.moveTo(x,y-18);ctx.lineTo(x-16,y+12);ctx.lineTo(x+16,y+12);ctx.closePath();ctx.fill();ctx.fillStyle='#fff8df';ctx.textAlign='center';ctx.font='bold 18px system-ui';ctx.fillText(w.party?'★':'!',x,y+7);ctx.textAlign='left';}
+}
+function drawHover(){
+  if(!me||!state||!['break','wave'].includes(state.phase))return;
+  const active=state.towers.find(t=>t.id===(radialTowerId||selected));
+  if(active?.range){ctx.strokeStyle='#fff6c2';ctx.fillStyle='#fff8ce0b';ctx.setLineDash([5,5]);ctx.beginPath();ctx.arc((active.x+.5)*50,(active.y+.5)*50,active.range*50,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.setLineDash([]);}
+  if(wallStart&&wallEnd){
+    const dx=Math.sign(wallEnd.x-wallStart.x),dy=Math.sign(wallEnd.y-wallStart.y),length=Math.abs(wallEnd.x-wallStart.x)+Math.abs(wallEnd.y-wallStart.y)+1;
+    let valid=true,hasTunnel=false;
+    for(let i=0;i<length;i++){const x=wallStart.x+i*dx,y=wallStart.y+i*dy,free=canWork(x,y)&&!onTerrace(x+.5,y+.5)&&!state.towers.some(t=>t.x===x&&t.y===y)&&!state.hills.some(h=>Math.floor(h.x)===x&&Math.floor(h.y)===y);valid=valid&&free;hasTunnel=hasTunnel||state.tunnels.some(p=>p[0]===x&&p[1]===y);ctx.fillStyle=free?'#fff1a77a':'#c564497a';ctx.fillRect(x*50+2,y*50+2,46,46);}
+    valid=valid&&hasTunnel&&state.money>=length*25;
+    const x=(wallEnd.x+.5)*50,y=(wallEnd.y+.5)*50;roundRect(Math.max(5,Math.min(1020,x-50)),Math.max(20,y-57),175,25,6,valid?'#284f3c':'#994f3b');ctx.fillStyle='#fff3cf';ctx.font='bold 12px system-ui';ctx.fillText(length+' FELD'+(length===1?'':'ER')+' · '+(length*25)+' M$',Math.max(15,Math.min(1030,x-40)),Math.max(37,y-40));return;
+  }
+  if(!hover)return;
+  if(mode==='shovel'){const x=hover.px/canvas.clientWidth*24,y=hover.py/canvas.clientHeight*16,target=state.enemies.find(e=>e.layer==='surface'&&Math.hypot(e.x-x,e.y-y)<.65);if(target){ctx.strokeStyle=me.shovel_next<=state.clock?'#ffe7a0':'#be7657';ctx.lineWidth=3;ctx.beginPath();ctx.arc(target.x*50,target.y*50,29,0,Math.PI*2);ctx.stroke();ctx.lineWidth=1;}return;}
+  const tower=state.towers.find(t=>t.x===hover.x&&t.y===hover.y),free=canWork(hover.x,hover.y)&&!onTerrace(hover.x+.5,hover.y+.5)&&!state.hills.some(h=>Math.floor(h.x)===hover.x&&Math.floor(h.y)===hover.y);
+  ctx.fillStyle=free?'#fff5c45a':'#bb6c5540';ctx.fillRect(hover.x*50,hover.y*50,50,50);
+  const range=tower?.range||(mode==='build'?state.catalog[kind].range:0);
+  if(range){ctx.strokeStyle='#fffbe4';ctx.fillStyle='#fff6d20b';ctx.setLineDash([5,5]);ctx.beginPath();ctx.arc((hover.x+.5)*50,(hover.y+.5)*50,range*50,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.setLineDash([]);}
+}
+function draw(){
+  requestAnimationFrame(draw);ctx.clearRect(0,0,1200,800);
+  if(window.gardenWorld?.ready&&!window.gardenWorld.disabled&&state){
+    window.gardenWorld.draw(state,{hover,selected,radialTowerId,kind,mode,wallStart,wallEnd,previewChoice:upgradeCandidate,eventSeen,meId:me?.id,tunnelView:$('#tunnelview').checked});return;
+  }
+  drawTerrain();drawTunnels();drawOwners();drawTerrace();
+  if(!state)return;
+  for(const h of state.hills)drawHill(h);
+  drawCrate();for(const t of state.towers)drawTower(t);
+  for(const e of [...state.enemies].sort((a,b)=>a.y-b.y))drawEnemy(e);
+  drawEffects();drawWarnings();drawHover();
+  if(['lobby','won','lost'].includes(state.phase)){
+    roundRect(280,290,640,155,15,'#213e33e5');ctx.textAlign='center';ctx.fillStyle='#f7edce';ctx.font='bold 31px Georgia';
+    ctx.fillText(state.phase==='lobby'?'Die FREYSE-Gartenwache':state.phase==='won'?'Garten und Bier gerettet!':state.bottles===0?'Der Kasten ist leer!':'Der Rasen braucht Urlaub.',600,351);
+    ctx.font='13px system-ui';ctx.fillText(state.phase==='lobby'?'Tunnel, Rosen, Marschmusik. Gemeinsam den Untergrund aufmischen.':'Neue Runde? Der Gastgeber kann das Manöver neu starten.',600,387);ctx.textAlign='left';
+  }
+}
+poll();setInterval(poll,180);draw();

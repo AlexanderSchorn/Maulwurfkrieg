@@ -1,0 +1,372 @@
+#!/usr/bin/env python3
+"""FREYSE Gartenwache 3: authoritative LAN simulation, Python standard library only."""
+import argparse, heapq, json, math, random, secrets, socket, threading, time
+from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+from pathlib import Path
+ROOT=Path(__file__).parent/'public'
+TERRACE=dict(x=10,y=7,w=5,h=3)
+APPROACHES={(9,8),(15,8),(12,6),(12,10)}
+def on_terrace(x,y):return 10<=x<15 and 7<=y<10
+ROLES=['Herr Freyse','Frau Freyse','Opa Freyse','Enkel Freyse','Onkel Freyse','Tante Freyse','Oma Freyse','Cousin Freyse']
+BIOMES=[dict(id='veg',name='Gemüsebeet',x=2,y=2,w=7,h=4,speed=.72,damage=2),dict(id='rose',name='Rosengarten',x=15,y=2,w=7,h=4,speed=.85,damage=3),dict(id='flower',name='Blumenwiese',x=2,y=10,w=7,h=5,speed=.82,damage=2),dict(id='orchard',name='Obstgarten',x=16,y=10,w=6,h=4,speed=.92,damage=2)]
+CATALOG={
+ 'sound':dict(name='Tiefensonar',cost=35,layer='underground',range=3,damage=13,cool=.8,desc='Unterirdisch: ortet und trifft einzelne Wühler.'),
+ 'hair':dict(name='Pferdehaar',cost=20,layer='underground',range=2,damage=0,cool=3,duration=40,desc='Unterirdisch: schickt Gegner kurz rückwärts. 40 s.'),
+ 'wall':dict(name='Geotextil · Meterware',cost=25,layer='tunnel',range=0,damage=0,cool=0,hp=180,build=4,desc='25 M$ je Feld. Ziehen: gerade Wand mit bis zu 5 Feldern.'),
+ 'gnome':dict(name='Konfetti-Zwerg',cost=45,layer='surface',range=3.2,damage=23,cool=1,desc='Oberirdisch: präzise Konfettitreffer gegen einen Gegner.'),
+ 'sprinkler':dict(name='Rasensprenger',cost=40,layer='surface',range=2.7,damage=0,cool=1.2,desc='Oberirdisch: verlangsamt alle Gegner im Radius auf 40 %.'),
+ 'net':dict(name='Schnappnetz',cost=50,layer='surface',range=2.3,damage=9,cool=3,desc='Oberirdisch: hält einen Gegner 2 s fest und trifft ihn.'),
+ 'foam':dict(name='Quieknebel',cost=55,layer='underground',range=2.6,damage=0,cool=4,desc='Fiktiver Comic-Nebel: zwingt Wühler 5 s an die Oberfläche.'),
+ 'bell':dict(name='Konfettiklingel',cost=60,layer='special',range=4,damage=18,cool=1.4,duration=50,desc='Nur in Rückkehrer-Wellen: stoppt Spezialfähigkeiten. 50 s.')}
+VARIANTS=[dict(id='zigzag',name='Zickzack-Zappel',hint='Schlägt Haken und ist schneller. Sprenger oder Klingel einsetzen.'),dict(id='dancer',name='Tunnel-Tänzer',hint='Wechselt oft die Ebene. Sonar und Zwerg kombinieren.'),dict(id='officer',name='Polter-Offizier',hint='Hat mehr Ausdauer und gräbt schneller. Netze verschaffen Zeit.'),dict(id='sprinter',name='Flaschenflitzer',hint='Sprintet stoßweise zum Kasten. Sprenger, Netze oder Klingel nutzen.')]
+
+def biome_at(x,y):
+    return next((b for b in BIOMES if b['x']<=x<b['x']+b['w'] and b['y']<=y<b['y']+b['h']),dict(id='lawn',name='Rasen',speed=1,damage=1))
+
+def cell(x,y):return (max(0,min(23,int(x))),max(0,min(15,int(y))))
+
+class Game:
+    def __init__(self):self.lock=threading.RLock();self.players=[];self.host=None;self.reset()
+    def reset(self):
+        self.dug_edges=set();self.assignments={};self.assignments_manual=False;self.phase='lobby';self.money=0;self.health=100;self.bottles=20;self.wave=0;self.clock=0;self.serial=0;self.factor=10
+        self.towers=[];self.enemies=[];self.queue=[];self.hills=[];self.events=[];self.collapsed=[];self.pending=0;self.specials=[];self.finale=False;self.stolen_wave=0;self.event_serial=0;self.path_revision=0;self.last_variant=None
+        self.log='Willkommen bei FREYSE. Der Bierkasten gehört der Familie!'
+        self.network={(x,y) for x in range(24) for y in range(16) if (y%3==2 or x%4==0 or (9<=x<=14 and 5<=y<=10)) and not on_terrace(x+.5,y+.5)}
+        self.assign_defaults()
+        for p in self.players:p.update(kills=0,built=0,assists=0,repaired=0,help_at=0,marks=50,invested=0,shovel_until=0,shovel_next=0,shovel_hits=0)
+    def assign_defaults(self):
+        if not self.players:return
+        defaults={'veg':0,'flower':1,'rose':2,'orchard':3}
+        for b in BIOMES:
+            if not self.assignments_manual or self.assignments.get(b['id']) not in {p['id'] for p in self.players}:
+                self.assignments[b['id']]=self.players[defaults[b['id']]%len(self.players)]['id']
+    def can_work(self,p,x,y):
+        b=biome_at(x+.5,y+.5)
+        return b['id']=='lawn' or self.assignments.get(b['id'])==p['id']
+    def hill_at(self,x,y):return next((h for h in self.hills if cell(h['x'],h['y'])==(x,y)),None)
+    def make_hill(self,x,y,damage,biome):
+        x,y=cell(x,y)
+        if on_terrace(x+.5,y+.5) or self.hill_at(x,y) or any(t['x']==x and t['y']==y for t in self.towers):return False
+        self.serial+=1;self.hills.append(dict(id=self.serial,x=x+.5,y=y+.5,damage=damage,biome=biome));self.health=max(0,self.health-damage);return True
+    def event(self,kind,x=12,y=8,**extra):
+        self.event_serial+=1;self.events.append(dict(id=self.event_serial,kind=kind,x=x,y=y,at=self.clock,**extra));self.events=self.events[-160:]
+    def public(self):
+        return dict(version=6,services=dict(beer_cost=150,shovel_cost=50,shovel_duration=8,shovel_cooldown=1),traces=[list(edge) for edge in sorted(self.dug_edges)],terrace=TERRACE,assignments=self.assignments,mark_limit=50,phase=self.phase,money=self.money,health=self.health,bottles=self.bottles,wave=self.wave,clock=self.clock,factor=self.factor,host=self.host,log=self.log,towers=self.towers,enemies=self.enemies,hills=self.hills,collapsed=self.collapsed,events=self.events,remaining=len(self.queue),pending=self.pending,specials=self.specials,finale=self.finale,catalog=CATALOG,biomes=BIOMES,tunnels=[list(p) for p in sorted(self.network)],warnings=[dict(x=q['x'],y=q['y'],side=q['side'],in_seconds=round(q['at']-self.clock,1),party=q['kind']=='party') for q in self.queue if 0<q['at']-self.clock<=6],players=[{k:v for k,v in p.items() if k!='token'} for p in self.players])
+    def player(self,token):return next((p for p in self.players if p['token']==token),None)
+    def upgrades(self,t):
+        if t['level']>=3:return []
+        cost=30*t['level'];k=t['kind']
+        opts={'sound':[('power','Tiefenimpuls','+9 Trefferschaden'),('reach','Großes Ohr','+1,2 Felder Reichweite')],
+              'hair':[('duration','Doppeltes Büschel','+25 s Laufzeit, Rückwärtsgang +1 s'),('reach','Haarteppich','+1,2 Felder Reichweite')],
+              'wall':[('armor','Doppelte Lage','+180 Haltbarkeit'),('fast','Schnellversiegelung','Sofort fertig, +70 Haltbarkeit')],
+              'gnome':[('power','Konfettikanone','+12 Trefferschaden'),('speed','Flotte Mütze','35 % kürzere Feuerpause')],
+              'sprinkler':[('reach','Kreisregner','+1,2 Felder Reichweite'),('hold','Dauerregen','Verlangsamung hält 2 s länger')],
+              'net':[('hold','Doppelknoten','+1,5 s Festhaltezeit'),('power','Konfettinetz','+12 Trefferschaden')],
+              'foam':[('reach','Wolkenwerfer','+1,2 Felder Reichweite'),('hold','Kitzelwolke','Oberflächenzwang +3 s')],
+              'bell':[('duration','Zugabe','+25 s Laufzeit'),('reach','Megafon','+1,2 Felder Reichweite')]}
+        return [dict(id=i,name=n,detail=d,cost=cost) for i,n,d in opts[k]]
+    def command(self,d):
+        action=d.get('action')
+        if action=='join':
+            if self.phase!='lobby':raise ValueError('Die Runde läuft. In der nächsten Lobby könnt ihr beitreten.')
+            if len(self.players)>=8:raise ValueError('Alle acht Plätze sind besetzt.')
+            p=dict(id=secrets.token_hex(6),token=secrets.token_hex(24),name=str(d.get('name','')).strip()[:24] or 'Gartenfreund',role=ROLES[len(self.players)],kills=0,built=0,assists=0,repaired=0,help_at=0,marks=50,invested=0,shovel_until=0,shovel_next=0,shovel_hits=0)
+            self.players.append(p);self.assign_defaults()
+            if not self.host:self.host=p['id']
+            return dict(token=p['token'],id=p['id'])
+        p=self.player(d.get('token'))
+        if not p:raise ValueError('Bitte zuerst der Familie beitreten.')
+        lane=self.players.index(p);n=len(self.players)
+        if action=='leave' and self.phase=='lobby':
+            self.players.remove(p)
+            for i,q in enumerate(self.players):q['role']=ROLES[i]
+            self.host=self.players[0]['id'] if self.players else None;self.assign_defaults();return {}
+        if action=='assign':
+            if p['id']!=self.host or self.phase!='lobby':raise ValueError('Beete werden vom Gastgeber in der Lobby zugeteilt.')
+            area=d.get('biome');owner=d.get('owner')
+            if area not in {b['id'] for b in BIOMES} or owner not in {q['id'] for q in self.players}:raise ValueError('Bitte Beet und Familienmitglied wählen.')
+            self.assignments_manual=True;self.assignments[area]=owner;return {}
+        if action=='factor':
+            if p['id']!=self.host or self.phase!='lobby':raise ValueError('Der Gastgeber legt den Faktor in der Lobby fest.')
+            value=d.get('factor')
+            if type(value) is not int or not 5<=value<=25:raise ValueError('Faktor: ganze Zahl von 5 bis 25.')
+            self.factor=value;return {}
+        if action in ('start','next','reset'):
+            if p['id']!=self.host:raise ValueError('Das steuert der Gastgeber.')
+            if action=='reset':self.reset();return {}
+            if action=='start':
+                if self.phase!='lobby' or n<2:raise ValueError('Zum Start braucht es 2–8 Personen.')
+                self.phase='break';self.log='Bauphase: Marken investieren, Sonar unterirdisch und Zwerge oberirdisch kombinieren.';self.event('start');return {}
+            if self.phase!='break':raise ValueError('Eine Welle läuft bereits.')
+            self.begin_wave();return {}
+        if self.phase not in ('break','wave'):raise ValueError('Diese Aktion ist erst nach dem Spielstart möglich.')
+        if action=='buy_beer':
+            if self.bottles>=20:raise ValueError('Der Kasten ist bereits voll.')
+            self.spend(150);self.bottles+=1;self.log='Tankstellenfahrt: eine virtuelle Bierflasche für 150 M$ nachgekauft. Rückkehrer bleiben angekündigt.';self.event('refill');return dict(bottles=self.bottles)
+        if action=='buy_shovel':
+            if self.phase!='wave' or not any(e['layer']=='surface' and e['hp']>0 for e in self.enemies):raise ValueError('Die Schaufel kann gekauft werden, sobald oberirdische Maulwürfe angreifen.')
+            if p['shovel_until']>self.clock:raise ValueError('Deine Schaufel ist bereits aktiv.')
+            self.spend(50);p['shovel_until']=self.clock+8;p['shovel_next']=self.clock;self.event('shovel_ready');return dict(until=p['shovel_until'])
+        if action=='shovel_hit':
+            if self.phase!='wave' or self.clock>=p['shovel_until']:raise ValueError('Erst eine aktive Schaufel kaufen.')
+            if self.clock<p['shovel_next']:raise ValueError('Der nächste Hieb ist nach einer Spielsekunde bereit.')
+            x,y=d.get('x'),d.get('y');target=d.get('id')
+            if type(x) not in (int,float) or type(y) not in (int,float) or not math.isfinite(x) or not math.isfinite(y) or not 0<=x<=24 or not 0<=y<=16 or type(target) is not int:raise ValueError('Bitte gezielt auf einen oberirdischen Maulwurf klicken.')
+            p['shovel_next']=self.clock+1
+            e=next((e for e in self.enemies if e['id']==target and e['hp']>0 and e['layer']=='surface' and math.hypot(e['x']-x,e['y']-y)<.8),None)
+            if not e:self.event('shovel_miss',x,y);return dict(hit=False)
+            e['hp']=0;e['credit']=lane;p['shovel_hits']+=1;self.event('shovel_hit',e['x'],e['y']);return dict(hit=True)
+        if action=='invest':
+            amount=d.get('amount')
+            if type(amount) is not int or not 1<=amount<=p['marks']:raise ValueError('Wähle eine ganze Anzahl deiner verfügbaren Marken.')
+            p['marks']-=amount;p['invested']+=amount;self.money+=amount*self.factor;self.log=p['role']+' investiert '+str(amount)+' Marken: +'+str(amount*self.factor)+' M$.';self.event('coin');return {}
+        if action=='help':
+            target=d.get('lane')
+            if type(target) is not int or not 0<=target<n or target==lane:raise ValueError('Bitte ein anderes Familienmitglied auswählen.')
+            if self.clock<p['help_at']:raise ValueError('Die Nachbarschaftshilfe lädt noch auf.')
+            p['help_at']=self.clock+25;p['assists']+=1
+            for e in self.enemies:
+                if biome_at(e['x'],e['y'])['id']=='lawn' or self.assignments.get(biome_at(e['x'],e['y'])['id'])==self.players[target]['id']:e['stun']=max(e['stun'],self.clock+3)
+            self.log=p['role']+' hilft im Nachbargarten!';self.event('help');return {}
+        if action in ('build','repair','collapse'):
+            x,y=d.get('x'),d.get('y')
+            if type(x) is not int or type(y) is not int or not 0<=x<24 or not 0<=y<16:raise ValueError('Bitte ein Gartenfeld wählen.')
+            if not self.can_work(p,x,y):raise ValueError('Dieses Beet gehört einem anderen Familienmitglied. Der Rasen steht allen offen.')
+            if action=='repair':
+                h=self.hill_at(x,y)
+                if not h:raise ValueError('Hier liegt kein Hügel. Einen Hügel direkt anklicken.')
+                self.spend(15);self.hills.remove(h);self.health=min(100,self.health+h['damage']);p['repaired']+=1
+                self.log='Hügel repariert: +'+str(h['damage'])+' Gartenleben.';self.event('repair',x+.5,y+.5);return {}
+            if on_terrace(x+.5,y+.5):raise ValueError('Die Terrasse bleibt als Kastenplatz frei.')
+            if action=='collapse':
+                if (x,y) not in self.network:raise ValueError('Hier verläuft kein Tunnel. Tunnelansicht einschalten.')
+                if any(cell(c['x'],c['y'])==(x,y) for c in self.collapsed):raise ValueError('Dieser Tunnel ist schon eingestürzt.')
+                self.spend(30);self.collapsed.append(dict(x=x,y=y,until=self.clock+20));self.path_revision+=1;self.event('collapse',x+.5,y+.5);self.log='Tunnel für 20 Spielsekunden eingestürzt. Die Wühler müssen umplanen.';return {}
+            kind=d.get('kind')
+            if kind not in CATALOG:raise ValueError('Unbekanntes Werkzeug.')
+            cells=[(x,y)]
+            if kind=='wall':
+                ex,ey=d.get('ex',x),d.get('ey',y)
+                if type(ex) is not int or type(ey) is not int or not 0<=ex<24 or not 0<=ey<16 or (ex!=x and ey!=y) or abs(ex-x)+abs(ey-y)>4:raise ValueError('Geotextil: eine gerade Reihe mit höchstens fünf Feldern ziehen.')
+                dx=0 if ex==x else (1 if ex>x else -1);dy=0 if ey==y else (1 if ey>y else -1)
+                cells=[(x+i*dx,y+i*dy) for i in range(abs(ex-x)+abs(ey-y)+1)]
+                if not any(c in self.network for c in cells):raise ValueError('Die Geotextilreihe muss mindestens einen Tunnel kreuzen.')
+            for bx,by in cells:
+                if not self.can_work(p,bx,by):raise ValueError('Die ganze Reihe muss auf Gemeinschaftsrasen oder in deinen Beeten liegen.')
+                if on_terrace(bx+.5,by+.5):raise ValueError('Auf der Terrasse wird nicht gebaut.')
+                if self.hill_at(bx,by):raise ValueError('Hier liegt ein Hügel. Erst reparieren, dann bauen.')
+                if any(t['x']==bx and t['y']==by for t in self.towers):raise ValueError('Ein Feld ist bereits belegt. Die Reihe wurde nicht gekauft.')
+            if kind=='bell' and not self.specials:raise ValueError('Die Konfettiklingel gibt es in Rückkehrer-Wellen.')
+            c=CATALOG[kind];self.spend(c['cost']*len(cells))
+            for bx,by in cells:
+                self.serial+=1;p['built']+=1
+                t=dict(id=self.serial,x=bx,y=by,lane=lane,owner=p['id'],kind=kind,level=1,range=c['range'],damage=c['damage'],cooldown=c['cool'],hp=c.get('hp',100),maxhp=c.get('hp',100),ready=self.clock+c.get('build',0),expires=self.clock+c['duration'] if 'duration' in c else 0,cool=0,hold=0,options=[],fired_at=-100,damaged_at=-100,dig_event=-100,dig_accum=0)
+                t['options']=self.upgrades(t);self.towers.append(t);self.event('build',bx+.5,by+.5)
+            self.path_revision+=1;return dict(built=len(cells))
+        if action=='upgrade':
+            t=next((t for t in self.towers if t['id']==d.get('id')),None)
+            if not t or not self.can_work(p,t['x'],t['y']):raise ValueError('Im Gemeinschaftsrasen können alle verbessern; in Beeten nur deren Besitzer.')
+            option=next((o for o in self.upgrades(t) if o['id']==d.get('choice')),None)
+            if not option:raise ValueError('Bitte eine angebotene Verbesserung wählen.')
+            self.spend(option['cost']);choice=option['id'];k=t['kind'];t['level']+=1
+            if choice=='power':t['damage']+=9 if k=='sound' else 12
+            elif choice=='reach':t['range']+=1.2
+            elif choice=='speed':t['cooldown']*=.65
+            elif choice=='hold':t['hold']+=3 if k=='foam' else 2 if k=='sprinkler' else 1.5
+            elif choice=='armor':t['hp']+=180;t['maxhp']+=180
+            elif choice=='fast':t['ready']=self.clock;t['hp']+=70;t['maxhp']+=70;self.path_revision+=1
+            elif choice=='duration':t['expires']=max(t['expires'],self.clock)+25;t['hold']+=1
+            t['options']=self.upgrades(t);self.event('upgrade',t['x']+.5,t['y']+.5);return {}
+        raise ValueError('Unbekannte Aktion.')
+    def spend(self,cost):
+        if self.money<cost:raise ValueError('Die gemeinsame Kasse reicht dafür nicht.')
+        self.money-=cost
+    def begin_wave(self):
+        self.finale=self.wave>=5
+        if not self.finale:self.wave+=1
+        self.phase='wave';self.queue=[];self.stolen_wave=0;self.specials=[]
+        returning=self.pending;self.pending=0
+        if returning:
+            candidates=[v for v in VARIANTS if v['id']!=self.last_variant];variant=random.choice(candidates);self.last_variant=variant['id'];self.specials=[variant]
+        total=0 if self.finale else [2,3,4,5,6][self.wave-1]*len(self.players)
+        kinds=['column' if self.wave==1 else 'scout' if i%4==0 else 'specialist' if self.wave>=3 and i%4==2 else 'officer' if self.wave==5 and i%7==0 else 'column' for i in range(total)]+['party']*returning
+        # Mix returning party moles into the regular wave; the finale contains only returners.
+        random.shuffle(kinds)
+        edges={'Nord':[(x,0) for x in range(24) if (x,0) in self.network],'Süd':[(x,15) for x in range(24) if (x,15) in self.network],'West':[(0,y) for y in range(16) if (0,y) in self.network],'Ost':[(23,y) for y in range(16) if (23,y) in self.network]}
+        for i,kind in enumerate(kinds):
+            side=random.choice(list(edges));x,y=random.choice(edges[side]);self.queue.append(dict(at=self.clock+6+i*([2,1.5,1.15,.95,.8][min(4,self.wave-1)]),x=x+.5,y=y+.5,side=side,kind=kind,variant=self.specials[0]['id'] if kind=='party' else None))
+        self.log=('Nachspiel: die letzten Flaschendiebe kehren zurück!' if self.finale else 'General Quietsch: „Wühlkolonne, marsch!“ Angriff in sechs Sekunden.')
+        if self.wave==1 and not self.finale:self.log='Rekrutenwelle: wenige langsame Wühler. Sonar und oberirdische Abwehr kombinieren. Sechs Sekunden Vorwarnzeit.'
+        if returning:self.log+=' '+str(returning)+' betrunkene Rückkehrer: '+self.specials[0]['name']+'. Konfettiklingel freigeschaltet!'
+        self.event('warning')
+    def blocked(self):
+        return {cell(c['x'],c['y']) for c in self.collapsed}|{(t['x'],t['y']) for t in self.towers if t['kind']=='wall' and t['ready']<=self.clock and t['hp']>0}
+    def route(self,start,underground=True,ignore=False,salt=0):
+        goals=APPROACHES if underground else {(12,8)};blocked=set() if ignore else self.blocked();allowed=self.network if underground else {(x,y) for x in range(24) for y in range(16)};goal=None
+        frontier=[(0,start)];cost={start:0};prev={}
+        while frontier:
+            score,current=heapq.heappop(frontier)
+            if current in goals:goal=current;break
+            if score>cost[current]:continue
+            x,y=current
+            for q in ((x+1,y),(x-1,y),(x,y+1),(x,y-1)):
+                if q not in allowed or (underground and q in blocked):continue
+                terrain=biome_at(q[0]+.5,q[1]+.5)
+                weight=1/terrain['speed']+((q[0]*13+q[1]*7+salt*11)%17)*.045
+                value=score+weight
+                if value<cost.get(q,1e9):cost[q]=value;prev[q]=current;heapq.heappush(frontier,(value,q))
+        if goal is None:return []
+        path=[goal]
+        while path[-1]!=start:path.append(prev[path[-1]])
+        return list(reversed(path))
+    def emerge(self,e,forced=False):
+        e['layer']='surface';e['can_steal_at']=self.clock+(2 if self.wave==1 else 1.2);e['switch_at']=self.clock+(8 if self.wave==1 else 5 if forced else random.uniform(5.5,8));e['path']=[];self.event('emerge',e['x'],e['y'])
+        if e['hills']<2:
+            b=biome_at(e['x'],e['y'])
+            if self.make_hill(e['x'],e['y'],b['damage'],b['name']):e['hills']+=1
+    def spawn(self,q):
+        self.serial+=1;hp=(26 if self.wave==1 and q['kind']!='party' else {'scout':24,'column':36,'specialist':50,'officer':85,'party':65}[q['kind']]+self.wave*2)
+        if q.get('variant')=='officer':hp*=1.6
+        e=dict(id=self.serial,x=q['x'],y=q['y'],lane=min(len(self.players)-1,int(q['y']*len(self.players)/16)),kind=q['kind'],variant=q.get('variant'),sober=False,hp=hp,maxhp=hp,layer='underground',switch_at=self.clock+(3 if self.wave==1 else random.uniform(4.5,7)),stun=0,slow=0,reverse=0,hills=0,path=[],revision=-1,flash=0,credit=0,angle=0,travel=0,next_move=0)
+        self.enemies.append(e);self.event('party' if e['kind']=='party' else 'spawn',e['x'],e['y'])
+    def tick(self,dt):
+        if self.phase not in ('break','wave'):return
+        if self.phase!='wave':return
+        self.clock+=dt
+        old=len(self.towers);oldc=len(self.collapsed)
+        for t in self.towers:
+            if t['hp']<=0:self.event('destroyed',t['x']+.5,t['y']+.5,weapon=t['kind'])
+        self.towers=[t for t in self.towers if t['hp']>0 and (not t['expires'] or t['expires']>self.clock)]
+        self.collapsed=[c for c in self.collapsed if c['until']>self.clock]
+        if old!=len(self.towers) or oldc!=len(self.collapsed):self.path_revision+=1
+        if self.phase!='wave':return
+        for q in self.queue[:]:
+            if q['at']<=self.clock:self.queue.remove(q);self.spawn(q)
+        if not self.enemies:
+            for p in self.players:
+                if p['shovel_until']>self.clock-dt:p['shovel_until']+=dt;p['shovel_next']+=dt
+        for t in self.towers:
+            if t['kind']=='wall':
+                if self.clock-dt<t['ready']<=self.clock:self.path_revision+=1
+                continue
+            if t['ready']>self.clock or t['cool']>self.clock:continue
+            kind=t['kind'];c=CATALOG[kind]
+            targets=[e for e in self.enemies if e['hp']>0 and math.hypot(e['x']-t['x']-.5,e['y']-t['y']-.5)<=t['range'] and ((kind=='bell' and e['kind']=='party') or (c['layer']==e['layer']))]
+            if not targets:continue
+            target=min(targets,key=lambda e:math.hypot(e['x']-12.5,e['y']-8.5));t['cool']=self.clock+t['cooldown'];t['fired_at']=self.clock
+            self.event('fire',t['x']+.5,t['y']+.5,weapon=kind,tx=target['x'],ty=target['y'],radius=t['range'])
+            if kind=='sprinkler':
+                for e in targets:e['slow']=self.clock+1.6+t['hold']
+            elif kind=='hair':
+                if random.random()<.72:target['reverse']=self.clock+1.6+t['hold'];self.event('repel',target['x'],target['y'])
+            elif kind=='foam':
+                for e in targets:self.emerge(e,True);e['switch_at']=self.clock+5+t['hold']
+                self.event('foam',t['x']+.5,t['y']+.5)
+            else:
+                if random.random()<(0.82 if kind=='sound' else .96):
+                    target['hp']-=t['damage'];target['credit']=t['lane'];target['flash']=self.clock+.15
+                    if kind=='net':target['stun']=max(target['stun'],self.clock+2+t['hold'])
+                    if kind=='bell' and not target['sober']:target['sober']=True;target['stun']=self.clock+2;self.event('bell',target['x'],target['y'])
+                    self.event('hit',target['x'],target['y'],damage=t['damage'],weapon=kind)
+                else:self.event('miss',target['x'],target['y'],weapon=kind)
+        for e in self.enemies[:]:
+            if e['hp']<=0:
+                self.enemies.remove(e);self.money+=10 if e['kind']=='party' else 8;self.players[e['credit']]['kills']+=1;self.event('repelled',e['x'],e['y']);continue
+            if e['stun']>self.clock:continue
+            special=e['variant'] if not e['sober'] else None
+            if e['layer']=='underground' and (on_terrace(e['x'],e['y']) or (cell(e['x'],e['y']) in APPROACHES and math.hypot((int(e['x'])+.5)-e['x'],(int(e['y'])+.5)-e['y'])<.15)):
+                self.emerge(e,True);continue
+            if self.clock>=e['switch_at']:
+                if e['layer']=='underground':self.emerge(e)
+                else:
+                    # Re-enter only on a real tunnel node.
+                    if not on_terrace(e['x'],e['y']) and cell(e['x'],e['y']) in self.network:e['layer']='underground';e['path']=[];e['switch_at']=self.clock+(2.5 if special=='dancer' else random.uniform(5,8));self.event('burrow',e['x'],e['y'])
+                    else:e['switch_at']=self.clock+1
+            if e['layer']=='surface' and self.clock>=e.get('can_steal_at',0) and math.hypot(e['x']-12.5,e['y']-8.5)<.45:
+                self.enemies.remove(e);self.bottles=max(0,self.bottles-1);self.make_hill(e['x']-math.cos(e['angle'])*3,e['y']-math.sin(e['angle'])*3,2,'Terrassenrand');self.stolen_wave+=1
+                if not self.finale:self.pending+=1
+                self.log='Bier geklaut! Noch '+str(self.bottles)+' Flaschen.'+(' Nächste Welle: '+str(self.pending)+' Rückkehrer.' if not self.finale else '')
+                self.event('steal',e['x'],e['y']);continue
+            if e['reverse']>self.clock:
+                e['x']=max(.5,min(23.5,e['x']-math.cos(e['angle'])*dt*.8));e['y']=max(.5,min(15.5,e['y']-math.sin(e['angle'])*dt*.8));e['path']=[];continue
+            underground=e['layer']=='underground'
+            if e['revision']!=self.path_revision or not e['path']:
+                start=cell(e['x'],e['y'])
+                if underground and start not in self.network:
+                    start=min(self.network,key=lambda q:math.hypot(q[0]+.5-e['x'],q[1]+.5-e['y']))
+                e['path']=self.route(start,underground,salt=e['id']);e['revision']=self.path_revision
+                if not e['path'] and underground:e['path']=self.route(start,True,ignore=True,salt=e['id'])
+                if e['path'] and math.hypot(e['path'][0][0]+.5-e['x'],e['path'][0][1]+.5-e['y'])<.1:e['path'].pop(0)
+            if not e['path']:continue
+            tx,ty=e['path'][0];px,py=tx+.5,ty+.5
+            if underground and (tx,ty) in self.blocked():
+                wall=next((t for t in self.towers if t['kind']=='wall' and (t['x'],t['y'])==(tx,ty) and t['ready']<=self.clock),None)
+                if wall:
+                    damage=dt*(35 if e['kind']=='specialist' or special=='officer' else 14);wall['hp']-=damage;wall['damaged_at']=self.clock;wall['dig_accum']+=damage
+                    if self.clock-wall['dig_event']>.35:
+                        wall['dig_event']=self.clock;self.event('infrastructure',wall['x']+.5,wall['y']+.5,damage=round(wall['dig_accum'],1),attacker=e['id']);wall['dig_accum']=0
+                continue
+            distance=math.hypot(px-e['x'],py-e['y'])
+            if distance<.06:e['path'].pop(0);continue
+            speed={'scout':1.5,'column':1.1,'specialist':1,'officer':.85,'party':1.25}[e['kind']]*biome_at(e['x'],e['y'])['speed']
+            if e['slow']>self.clock:speed*=.4
+            if special=='sprinter' and int(self.clock)%5<2:speed*=2
+            if special=='zigzag':speed*=1.25
+            speed*=([.65,.8,.95,1,1.08][max(0,min(4,self.wave-1))])
+            before=cell(e['x'],e['y'])
+            step=min(distance,dt*speed);dx,dy=(px-e['x'])/distance,(py-e['y'])/distance;e['angle']=math.atan2(dy,dx);e['x']+=dx*step;e['y']+=dy*step;e['travel']+=step
+            after=cell(e['x'],e['y'])
+            if underground and before!=after and before in self.network and after in self.network and abs(before[0]-after[0])+abs(before[1]-after[1])==1:
+                a,b=sorted([before,after]);self.dug_edges.add((a[0],a[1],b[0],b[1]))
+            if special=='zigzag' and not underground and self.clock>=e['next_move']:
+                e['x']=max(.5,min(23.5,e['x']+random.uniform(-.35,.35)));e['y']=max(.5,min(15.5,e['y']+random.uniform(-.35,.35)));e['path']=[];e['next_move']=self.clock+1.2
+            e['lane']=min(len(self.players)-1,max(0,int(e['y']*len(self.players)/16)))
+        if self.bottles<=0:self.phase='lost';self.log='Der Bierkasten ist leer. General Quietsch triumphiert!';self.event('lost')
+        elif self.health<=0:self.phase='lost';self.log='Der Garten ist komplett umgegraben. Die Maulwurfarmee gewinnt!';self.event('lost')
+        elif not self.queue and not self.enemies:
+            if self.finale or (self.wave==5 and self.pending==0):self.phase='won';self.log='Garten und Bier gerettet! FREYSE gewinnt den goldenen Gartenzwerg.';self.event('won')
+            else:
+                self.phase='break';self.money+=40*len(self.players);self.log='Welle gehalten! Hügel reparieren, nachrüsten, dann weitermachen.'
+                if self.pending:self.log+=' '+str(self.pending)+' gestohlene Flaschen bringen nächste Welle betrunkene Rückkehrer.'
+                if self.wave==5:self.log+=' Letztes Nachspiel: die Rückkehrer der fünften Welle.'
+                self.event('clear')
+
+
+game=Game()
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self,*args):pass
+    def reply(self,status,data,ctype='application/json'):
+        body=json.dumps(data).encode() if ctype=='application/json' else data
+        self.send_response(status);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(body)
+    def do_GET(self):
+        if self.path.split('?')[0]=='/api/state':
+            with game.lock:self.reply(200,game.public())
+        elif self.path in ('/','/index.html','/app.js','/audio.js','/world3d.js','/style.css','/vendor/three.module.min.js','/vendor/three.core.min.js'):
+            path=ROOT/('index.html' if self.path=='/' else self.path[1:]);ctype={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8'}[path.suffix];self.reply(200,path.read_bytes(),ctype)
+        else:self.reply(404,{'error':'Nicht gefunden'})
+    def do_POST(self):
+        if self.path!='/api/action':self.reply(404,{});return
+        try:
+            size=int(self.headers.get('Content-Length','0'))
+            if size<1 or size>4096:raise ValueError('Anfrage zu groß.')
+            d=json.loads(self.rfile.read(size))
+            if not isinstance(d,dict):raise ValueError('Eine Aktion muss ein Objekt sein.')
+            with game.lock:result=game.command(d)
+            self.reply(200,result)
+        except (ValueError,TypeError,KeyError) as e:self.reply(400,{'error':str(e)})
+def main():
+    parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8883);args=parser.parse_args()
+    server=ThreadingHTTPServer(('0.0.0.0',args.port),Handler)
+    def loop():
+        while True:
+            time.sleep(.05)
+            with game.lock:game.tick(.05)
+    threading.Thread(target=loop,daemon=True).start()
+    print('\n🌻 FREYSE Gartenwache · http://127.0.0.1:%s'%args.port,flush=True)
+    try:
+        s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);s.connect(('192.0.2.1',80));ip=s.getsockname()[0];s.close();print('Im Heimnetz: http://%s:%s\nBeenden: Ctrl+C'%(ip,args.port),flush=True)
+    except OSError:print('LAN: http://<Netzwerkadresse dieses Macs>:%s'%args.port,flush=True)
+    try:server.serve_forever()
+    except KeyboardInterrupt:print('\nGartenwache beendet.',flush=True)
+    finally:server.server_close()
+if __name__=='__main__':main()
