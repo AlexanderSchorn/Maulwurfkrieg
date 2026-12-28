@@ -83,5 +83,10 @@ const event=(x,y)=>({clientX:x,clientY:y,pointerId:1,preventDefault(){},stopProp
     const rejected=run(action==="invest"?"act('invest',{amount:7})":"act('waves',{count:7})");release({ok:false,json:async()=>({error:'Testfehler'})});await rejected;assert.equal(ids[buttonId].textContent,label,'Label also survives a failed request');assert(!ids[inputId].disabled);
   }
   sandbox.fetch=originalFetch;
+  const feedback={...structuredClone(accepted),phase:'wave',money:0,revision:run('state.revision')+1};feedback.players[0].shovel_until=feedback.clock+8;feedback.players[0].shovel_next=feedback.clock;sandbox.feedback=feedback;run('applyState(feedback)');
+  assert(!ids['spade-action'].hidden);assert.match(ids['spade-label'].textContent,/8.0 s/);await ids['spade-action'].onclick();assert.equal(ids['spade-action'].attrs['aria-pressed'],'true');
+  const priorRequests=requests.length;await run("act('build',{kind:'sound',x:1,y:1})");assert.equal(requests.length,priorRequests,'Insufficient funds explain the error before issuing a command');assert(!ids['action-error'].hidden);assert.match(ids['action-error-text'].textContent,/Es fehlen 35 M/);
+  await run("act('repair',{x:3,y:12})");assert.match(ids['action-error-text'].textContent,/zugeteilt/);assert.match(ids['action-error-text'].textContent,/reparieren/);assert(run('errorSpot.until>performance.now()'));
+  ids['dismiss-error'].onclick();assert(ids['action-error'].hidden);
   console.log('Offline frontend contracts passed: drawing calls, shared permissions, radial upgrades, corner layout, wall drag and fixed command dock. No browser visual test.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

@@ -1,7 +1,7 @@
 /* Original local music recordings, synchronized playback, procedural fallback and cartoon foley. */
 'use strict';
 class GardenAudio {
-  constructor(){this.scoreBuffers=new Map();this.scoreLoads=new Map();this.scoreFailed=new Set();this.scoreSource=null;this.scoreGain=null;this.scoreKey=null;this.scoreEpoch=0;this.scoreRequest=null;this.clock=window.ServerAudioClock?new window.ServerAudioClock():null;this.syncDelay=0;this.sharedBufferMs=350;this.lastBeat=-1;this.localBeat=-1;this.soundAt=null;this.noiseSeed=null;this.syncCheckAt=0;this.lobbyBuffer=null;this.lobbyLoading=null;this.lobbySource=null;this.lobbyGain=null;this.lobbyEpoch=0;this.ctx=null;this.master=null;this.enabled=false;this.volume=.35;this.step=0;this.state=null;this.lastEvent=0;this.eventReady=false;this.timer=null;this.lastPhase=null;this.lastEffect=0;this.effectPan=0;}
+  constructor(){this.scoreBuffers=new Map();this.scoreLoads=new Map();this.scoreFailed=new Set();this.scoreSource=null;this.scoreGain=null;this.scoreKey=null;this.scoreEpoch=0;this.scoreRequest=null;this.clock=window.ServerAudioClock?new window.ServerAudioClock():null;this.syncDelay=0;this.sharedBufferMs=350;this.lastBeat=-1;this.localBeat=-1;this.soundAt=null;this.noiseSeed=null;this.syncCheckAt=0;this.lobbyBuffer=null;this.lobbyLoading=null;this.lobbySource=null;this.lobbyGain=null;this.lobbyEpoch=0;this.ctx=null;this.master=null;this.enabled=false;this.volume=.35;this.step=0;this.state=null;this.lastEvent=0;this.eventReady=false;this.timer=null;this.lastPhase=null;this.lastEffect=0;this.lastHitAt=-100;this.effectPan=0;}
   async toggle(){
     if(!this.ctx){const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)throw Error('Dieser Browser unterstützt den Spielton nicht.');this.ctx=new Audio();this.master=this.ctx.createGain();this.master.connect(this.ctx.destination);}
     this.enabled=!this.enabled;
@@ -158,18 +158,25 @@ class GardenAudio {
     if(i%8===0&&wave>=2){this.tone(146.83,.3,'triangle',.06);this.tone(220,.27,'square',.018,.02);}
     if(wave>=4&&i%4===3)this.noise(.08,.1,1600);
   }
+  moleVoice(exit=false){
+    const variant=(this.noiseSeed||0)%3,base=exit?1450:1150+variant*110;
+    if(exit){this.tone(base,.26,'sine',.72,0,350);this.tone(base*.7,.13,'triangle',.28,.13,220);}
+    else{this.tone(base,.12,'sine',.68,0,base*1.5);this.tone(base*1.5,.11,'sine',.32,.08,base*.65);}
+  }
   effect(kind,weapon,x=12,y=8){
     if(!this.enabled)return;
     const now=this.soundAt??this.ctx.currentTime;
-    if(['fire','hit','spawn','burrow'].includes(kind)&&now-this.lastEffect<.12)return;
+    if(['fire','spawn','burrow'].includes(kind)&&now-this.lastEffect<.12)return;
+    if(kind==='hit'){if(now-this.lastHitAt<.07)return;this.lastHitAt=now;}
     this.lastEffect=now;this.effectPan=window.gardenWorld?.ready&&!window.gardenWorld.disabled?window.gardenWorld.panFor(x,y):Math.max(-.8,Math.min(.8,(x/24-.5)*1.6));
     if(kind==='fire'){if(weapon==='sound')this.tone(340,.2,'sine',.15,0,180);else this.tone(500,.06,'triangle',.08,0,300);}
     else if(kind==='shovel_hit'){this.noise(.11,.2,600);this.tone(220,.18,'sine',.2,0,720);this.tone(900,.12,'sine',.12,.1,1300);}
+    else if(kind==='denied'){this.tone(240,.09,'triangle',.25,0,170);this.tone(170,.09,'triangle',.18,.1,130);}
     else if(kind==='shovel_miss'){this.noise(.12,.12,450);this.tone(170,.1,'triangle',.08,0,100);}
     else if(kind==='refill'){[660,880,1100].forEach((f,i)=>this.tone(f,.14,'sine',.13,i*.09));}
     else if(kind==='shovel_ready')this.tone(420,.22,'triangle',.15,0,660);
-    else if(kind==='hit')this.tone(650,.07,'triangle',.12,0,270);
-    else if(kind==='repelled'){this.tone(900,.16,'sine',.22,0,1450);this.tone(1200,.12,'sine',.12,.1,480);}
+    else if(kind==='hit'){this.tone(650,.045,'triangle',.15,0,270);this.moleVoice(false);}
+    else if(kind==='repelled'){this.moleVoice(true);this.noise(.08,.14,700,.12);}
     else if(kind==='emerge'){this.noise(.24,.15,480);this.tone(540,.14,'sine',.14,.06,890);}
     else if(kind==='burrow'||kind==='spawn')this.noise(.16,.08,260);
     else if(kind==='party'){[520,780,640,1040].forEach((f,i)=>this.tone(f,.11,'triangle',.16,i*.09,f*1.18));}

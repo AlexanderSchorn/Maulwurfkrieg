@@ -1,3 +1,11 @@
+## Spaten und Aktionsfeedback
+
+Der Spaten ist zusätzlich über einen festen Knopf am unteren linken Spielfeldrand erreichbar. Restlaufzeit, aktive Auswahl und Hieb-Abklingzeit werden dort angezeigt; ein Spaten-Cursor, eine größere Schlaganimation und eine Vorschau am Ziel machen die Bedienung klarer. Auf schmalen Geräten wird bei Spatenwahl die Abwehrleiste eingeklappt.
+
+Maulwürfe geben beim Treffer ein kurzes Quieken und beim Ausscheiden einen abfallenden Cartoon-Laut von sich. Treffer werden unabhängig von den unmittelbar vorherigen Waffenklängen begrenzt, damit sie hörbar bleiben. Ton muss eingeschaltet sein.
+
+Abgelehnte Aktionen erscheinen als schließbare Meldung direkt am Spielfeld und markieren das betroffene Feld rot. Fehlendes Geld wird als benötigter, vorhandener und fehlender Betrag erklärt. Bei Arbeiten im falschen Beet wird die zuständige Person genannt. Die serverseitige Prüfung bleibt maßgeblich; die Browserprüfung gibt offensichtliche Fehler früher zurück.
+
 ## Passende Waffenmodelle und Symbole
 
 Die neuen Bezeichnungen haben jetzt eigene Grafiken in 3D, 2D und der Waffenliste: gelber Vibrationsstab, gebundenes Haarbüschel, Geotextilwand, kompakte rote Selbstschussfalle, Lautsprecher-Störgerät, zweibackige Zangenfalle, grüner Vergrämungsmittel-Behälter und Schlagfalle auf Holzbrett. Aufwertungen verstärken das jeweilige Gerät sichtbar. Die alten Gartenzwerg-, Sprenger-, Netz- und Glockenmodelle sind ersetzt.

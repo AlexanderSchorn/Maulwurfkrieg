@@ -262,6 +262,12 @@ export class GardenScene {
     if(range&&rx!==undefined){const ring=mesh('torus',material('cream',{emissive:0xb9a755,emissiveIntensity:.18,transparent:true,opacity:.7}),wx(rx+.5),groundHeight(rx+.5,ry+.5,state)+.12,wz(ry+.5),range,range,range,Math.PI/2,0,0);this.indicators.add(ring);}
     if(active&&view.previewChoice?.tower===active.id&&view.previewChoice.choice==='reach'){const preview=mesh('torus',material('gold',{emissive:0x947327,emissiveIntensity:.25,transparent:true,opacity:.65,depthTest:false}),wx(active.x+.5),groundHeight(active.x+.5,active.y+.5,state)+.16,wz(active.y+.5),active.range+1.2,active.range+1.2,active.range+1.2,Math.PI/2,0,0);this.indicators.add(preview);}
     if(hover&&view.mode==='shovel'){const target=state.enemies.find(e=>e.id===hover.enemyId&&e.layer==='surface');if(target)mesh('torus',material('gold',{emissive:0xaf8535,emissiveIntensity:.4,depthTest:false}),wx(target.x),groundHeight(target.x,target.y,state)+.14,wz(target.y),.47,.47,.47,Math.PI/2,0,0,this.indicators);}
+    if(hover&&view.mode==='shovel'&&hover.x>=0&&hover.x<24&&hover.y>=0&&hover.y<16){
+      const target=state.enemies.find(e=>e.id===hover.enemyId&&e.layer==='surface'),x=target?.x??hover.x+.5,y=target?.y??hover.y+.5;
+      const held=new THREE.Group();held.position.set(wx(x)+.4,groundHeight(x,y,state)+.3,wz(y));held.rotation.z=-.4;
+      mesh('cylinder','woodLight',0,.65,0,.045,1.2,.045,0,0,0,held);mesh('box',view.shovelReady?'cream':'metal',0,.05,0,.4,.45,.1,0,0,0,held);mesh('torus','gold',0,1.28,0,.14,.16,.1,0,0,0,held);this.indicators.add(held);
+    }
+    if(view.errorSpot&&view.errorSpot.until>time*1000){const e=view.errorSpot;mesh('torus',material('red',{emissive:0xa43d23,emissiveIntensity:.6,depthTest:false}),wx(e.x+.5),groundHeight(e.x+.5,e.y+.5,state)+.2,wz(e.y+.5),.55,.55,.55,Math.PI/2,0,0,this.indicators);}
     if(hover&&view.mode!=='shovel'&&hover.x>=0&&hover.x<24&&hover.y>=0&&hover.y<16){const valid=own(hover.x,hover.y)&&!state.hills.some(h=>Math.floor(h.x)===hover.x&&Math.floor(h.y)===hover.y)&&!(hover.x>=10&&hover.x<15&&hover.y>=7&&hover.y<10);mesh('box',material(valid?'cream':'red',{transparent:true,opacity:.34}),wx(hover.x+.5),groundHeight(hover.x+.5,hover.y+.5,state)+.04,wz(hover.y+.5),.98,.025,.98,0,0,0,this.indicators);}
     if(view.wallStart&&view.wallEnd){const a=view.wallStart,b=view.wallEnd,dx=Math.sign(b.x-a.x),dy=Math.sign(b.y-a.y),length=Math.abs(b.x-a.x)+Math.abs(b.y-a.y)+1;
       for(let i=0;i<length;i++){const x=a.x+dx*i,y=a.y+dy*i,valid=own(x,y)&&!state.hills.some(h=>Math.floor(h.x)===x&&Math.floor(h.y)===y)&&!state.towers.some(t=>t.x===x&&t.y===y)&&!(x>=10&&x<15&&y>=7&&y<10);mesh('box',material(valid?'gold':'red',{transparent:true,opacity:.6}),wx(x+.5),groundHeight(x+.5,y+.5,state)+.35,wz(y+.5),.94,.7,.12,0,dx===0?Math.PI/2:0,0,this.indicators);}
@@ -271,7 +277,7 @@ export class GardenScene {
   makeEffect(event){
     const root=new THREE.Group();root.position.set(wx(event.x),groundHeight(event.x,event.y,this.currentState)+.08,wz(event.y));const parts=[];let text=null;
     if(event.kind==='shovel_hit'||event.kind==='shovel_miss'){
-      const spade=new THREE.Group();mesh('cylinder','woodLight',0,.65,0,.035,1.2,.035,0,0,0,spade);mesh('box','metal',0,.05,0,.32,.42,.08,0,0,0,spade);mesh('torus','wood',0,1.28,0,.13,.16,.1,0,0,0,spade);root.add(spade);parts.push(spade);
+      const spade=new THREE.Group();spade.scale.setScalar(1.7);mesh('cylinder','woodLight',0,.65,0,.035,1.2,.035,0,0,0,spade);mesh('box',material('metal',{emissive:0x9ca56d,emissiveIntensity:.3}),0,.05,0,.36,.46,.1,0,0,0,spade);mesh('torus','wood',0,1.28,0,.13,.16,.1,0,0,0,spade);root.add(spade);parts.push(spade);
       for(let i=0;i<6;i++)parts.push(mesh('box',i%2?'gold':'violet',0,.25,0,.06,.05,.05,0,i,0,root));
     }else if(event.kind==='fire'){
       if(['sound','bell','sprinkler'].includes(event.weapon))for(let i=0;i<3;i++){const ring=mesh('torus',material(event.weapon==='sprinkler'?'gold':event.weapon==='bell'?'metal':'cream',{transparent:true,opacity:.6}),0,.03+i*.015,0,.1,.1,.1,Math.PI/2,0,0,root);parts.push(ring);}

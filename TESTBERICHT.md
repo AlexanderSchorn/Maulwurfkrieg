@@ -1,3 +1,7 @@
+## Spaten, Maulwurfslaute und Fehlermeldungen
+
+Frontend: fester Spatenknopf, Aktiv-/Restzeitstatus, vorgezogene Erklärung fehlender Mittel ohne POST, benannte Zuständigkeit bei Reparaturfehler, roter Fehlerort und schließbare Meldung geprüft. Audiotest: unmittelbar auf einen Schuss folgender Treffer darf nicht unterdrückt werden, Ausscheiden hat einen eigenen Laut. Prozedurale Geräusche getestet; keine Hörprüfung an physischen Lautsprechern.
+
 ## Waffenmodelle gemäß Bezeichnungen
 
 - 3D-Modelle, Aufwertungs-Anbauten, 2D-Zeichnungen und Inline-SVG-Symbole angepasst; vorhandene IDs und Spielregeln unverändert.

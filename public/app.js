@@ -3,7 +3,7 @@ const $=selector=>document.querySelector(selector);
 const canvas=$('#garden'),ctx=canvas.getContext('2d');
 const colors=['#e9bc72','#9bc4c9','#ccadd0','#bfc979','#e6a592','#97bba2','#b9b3dc','#d6c295'];
 const weaponArt={"sound": "<path d=\"M15 20h3v10h-3z\" fill=\"#819184\"/><rect x=\"11\" y=\"7\" width=\"12\" height=\"16\" rx=\"3\" fill=\"#dfb65b\"/><path d=\"M11 8h12M11 20h12M6 11q-5 5 0 10M27 11q5 5 0 10\" fill=\"none\"/>", "hair": "<path d=\"M8 5q10 9 2 22M13 4q-5 16 1 24M17 4q8 11 2 24M22 5q-5 10 2 21M7 10q5 2 2 14M26 9q-7 11-2 17\" fill=\"none\" stroke=\"#80613f\" stroke-width=\"2.5\"/><ellipse cx=\"16\" cy=\"19\" rx=\"9\" ry=\"3\" fill=\"#e6d3a1\"/>", "wall": "<rect x=\"5\" y=\"6\" width=\"23\" height=\"22\" rx=\"2\" fill=\"#839386\"/><path d=\"M9 8v17M14 8v17M19 8v17M24 8v17M7 12h19M7 18h19M7 24h19\" stroke=\"#e9e5c7\" fill=\"none\"/>", "gnome": "<rect x=\"4\" y=\"20\" width=\"24\" height=\"8\" rx=\"2\" fill=\"#947149\"/><rect x=\"8\" y=\"11\" width=\"16\" height=\"13\" rx=\"3\" fill=\"#ba7358\"/><rect x=\"13\" y=\"3\" width=\"6\" height=\"13\" rx=\"2\" fill=\"#93a394\"/><ellipse cx=\"16\" cy=\"4\" rx=\"3\" ry=\"2\" fill=\"#304b3d\"/><path d=\"M9 24h14\" stroke=\"#e4c673\" stroke-width=\"3\"/>", "sprinkler": "<path d=\"M14 23h4v7h-4z\" fill=\"#7b8d7e\"/><rect x=\"8\" y=\"7\" width=\"16\" height=\"18\" rx=\"3\" fill=\"#7398a1\"/><circle cx=\"16\" cy=\"16\" r=\"5\" fill=\"#e4dfc3\"/><circle cx=\"16\" cy=\"16\" r=\"2\" fill=\"#3e5b4c\"/><path d=\"M5 10q-5 5 0 11M27 10q5 5 0 11M23 7l2-5\" fill=\"none\"/>", "net": "<rect x=\"4\" y=\"23\" width=\"24\" height=\"6\" rx=\"2\" fill=\"#425b4b\"/><path d=\"M7 8v17M25 8v17\" stroke=\"#899d8c\" stroke-width=\"4\"/><path d=\"M8 9l5 3-5 3 5 3-5 3M24 9l-5 3 5 3-5 3 5 3\" fill=\"none\" stroke=\"#899d8c\" stroke-width=\"2\"/><ellipse cx=\"16\" cy=\"25\" rx=\"4\" ry=\"3\" fill=\"#dfbe6c\"/>", "foam": "<rect x=\"8\" y=\"9\" width=\"17\" height=\"21\" rx=\"4\" fill=\"#62854d\"/><rect x=\"11\" y=\"3\" width=\"11\" height=\"7\" rx=\"2\" fill=\"#e9e3ca\"/><rect x=\"12\" y=\"2\" width=\"9\" height=\"3\" rx=\"1\" fill=\"#3d5643\"/><rect x=\"11\" y=\"16\" width=\"11\" height=\"10\" rx=\"1\" fill=\"#f2e7c7\"/><path d=\"M14 23q-2-7 5-6 2 6-5 6\" fill=\"#89a361\"/>", "bell": "<rect x=\"4\" y=\"5\" width=\"24\" height=\"24\" rx=\"2\" fill=\"#d5b17b\"/><rect x=\"12\" y=\"16\" width=\"8\" height=\"7\" fill=\"#bd775b\"/><path d=\"M8 9v17h16V9M7 9h18\" fill=\"none\" stroke=\"#81978a\" stroke-width=\"3\"/>", "spade": "<path d=\"M12 3h8v6h-8z\" fill=\"none\" stroke-width=\"3\"/><path d=\"M16 9v13\" stroke=\"#b18c52\" stroke-width=\"4\"/><path d=\"M10 21h12v5l-6 5-6-5z\" fill=\"#8ea18e\"/>", "digger": "<rect x=\"3\" y=\"25\" width=\"18\" height=\"6\" rx=\"3\" fill=\"#405644\"/><rect x=\"5\" y=\"15\" width=\"13\" height=\"11\" fill=\"#e0b75b\"/><rect x=\"6\" y=\"7\" width=\"10\" height=\"10\" rx=\"1\" fill=\"#89a5a3\"/><path d=\"M17 17l7-10 5 15\" fill=\"none\" stroke=\"#d7ac4c\" stroke-width=\"4\"/><path d=\"M24 21h7v7h-5z\" fill=\"#839789\"/>"};
-function weaponImage(kind){return 'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><g stroke="#314b3d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+weaponArt[kind]+'</g></svg>')+'")';}
+function weaponImage(kind){return 'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32"><g stroke="#314b3d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">'+weaponArt[kind]+'</g></svg>')+'")';}
 function weaponIcon(kind){const icon=addText('span','','weapon-icon');icon.style.backgroundImage=weaponImage(kind);icon.setAttribute('aria-hidden','true');return icon;}
 function weaponTitle(kind,text){const title=addText('b','');title.append(weaponIcon(kind),addText('span',text));return title;}
 document.body.style.setProperty?.('--spade-icon',weaponImage('spade'));document.body.style.setProperty?.('--digger-icon',weaponImage('digger'));
@@ -13,9 +13,26 @@ let recoverKey='';
 let toolsKey='',selectionKey='',rosterKey='',helpKey='',assignmentKey='',radialKey='';
 let radialTowerId=null,wallStart=null,wallEnd=null,skipClick=0,lastClock=0,lastEventId=0;
 let hoverTowerId=null,hoverSince=0,fieldLayoutKey='';
+let errorSpot=null;
 const eventSeen=new Map();let upgradeCandidate=null,contextKey='';
 
-function notice(message,error=false){$('#notice').textContent=message;$('#notice').title=message;$('#notice').style.color=error?'#a84730':'';if(error)errorUntil=Date.now()+4500;}
+function notice(message,error=false){
+  $('#notice').textContent=message;$('#notice').title=message;$('#notice').style.color=error?'#a84730':'';
+  if(error){errorUntil=Date.now()+6500;$('#action-error-text').textContent=message;$('#action-error').hidden=false;}
+  else if(Date.now()>errorUntil)$('#action-error').hidden=true;
+}
+function rejectAction(message,extra={}){notice(message,true);if(Number.isFinite(extra.x)&&Number.isFinite(extra.y))errorSpot={x:extra.x,y:extra.y,until:performance.now()+1400};gardenAudio.effect?.('denied');return null;}
+function placementProblem(action,d){
+  if(!state||!me||!['build','repair','collapse'].includes(action))return null;
+  if(state.paused)return 'Spiel pausiert. Der Gastgeber setzt die Runde fort.';
+  if(!['break','wave'].includes(state.phase))return 'Zuerst muss der Gastgeber die Familienrunde starten.';
+  const b=biomeAt(d.x+.5,d.y+.5),owner=state.players.find(p=>p.id===state.assignments[b.id]);
+  if(b.id!=='lawn'&&owner?.id!==me.id)return b.name+' ist '+(owner?.name||'einem anderen Familienmitglied')+' zugeteilt. '+(action==='repair'?'Dort kann nur diese Person reparieren.':'Dort kann nur diese Person arbeiten.')+' Der Gemeinschaftsrasen ist für alle frei.';
+  if(action==='repair'&&!state.hills.some(h=>Math.floor(h.x)===d.x&&Math.floor(h.y)===d.y))return 'Hier liegt kein Maulwurfshügel. Wähle direkt einen beschädigten Hügel.';
+  const length=action==='build'&&d.kind==='wall'?Math.abs((d.ex??d.x)-d.x)+Math.abs((d.ey??d.y)-d.y)+1:1,cost=action==='repair'?15:action==='collapse'?30:(state.catalog[d.kind]?.cost||0)*length;
+  if(state.money<cost)return 'Nicht genug Geld: '+cost+' M$ nötig, '+state.money+' M$ in der Kasse. Es fehlen '+(cost-state.money)+' M$. Zuerst Einsatzmarken investieren.';
+  return null;
+}
 const pendingActions=new Map();
 const actionButton={start:'advance',next:'advance',resume:'advance',pause:'save-pause',reset:'reset',invest:'invest',waves:'set-waves',buy_beer:'buy-beer',buy_shovel:'buy-shovel'};
 function textIfChanged(node,text){if(node.textContent!==text)node.textContent=text;}
@@ -35,16 +52,17 @@ function applyState(next){
 }
 async function act(action,extra={}){
   if(window.gardenMaster)return null;
+  const problem=placementProblem(action,extra);if(problem)return rejectAction(problem,extra);
   const key=['start','next','resume'].includes(action)?'advance':action+((action==='build')?':'+extra.x+':'+extra.y:action==='upgrade'?':'+extra.id:'');
   if(pendingActions.has(key))return null;
-  const button=actionButton[action]?$('#'+actionButton[action]):null,entry={button,label:key==='advance'?'Wird gestartet …':['invest','waves'].includes(action)?null:'Wird ausgeführt …',originalText:button?.textContent,disabled:button?.disabled,fields:(action==='invest'?['investment']:action==='waves'?['wavecount']:[]).map(id=>({node:$('#'+id),disabled:$('#'+id).disabled}))};
+  const button=actionButton[action]?$('#'+actionButton[action]):null,entry={button,label:key==='advance'?'Wird gestartet …':['invest','waves'].includes(action)?null:'Wird ausgeführt …',originalText:button?.textContent,disabled:button?.disabled,fields:(action==='invest'?['investment']:action==='waves'?['wavecount']:action==='buy_shovel'?['spade-action']:[]).map(id=>({node:$('#'+id),disabled:$('#'+id).disabled}))};
   pendingActions.set(key,entry);showPending();
   try{
     const response=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,token,...extra})});
     const data=await response.json();if(!response.ok)throw Error(data.error);
     if(data.state)applyState(data.state);else await poll();
     if(data.save_ok===false)notice('Aktion ausgeführt, aber Speichern fehlgeschlagen. Server bitte noch nicht beenden.',true);return data;
-  }catch(error){notice(error.message,true);return null;}
+  }catch(error){return rejectAction(error.message,extra);}
   finally{pendingActions.delete(key);if(button){button.disabled=!!entry.disabled;button.setAttribute('aria-busy','false');textIfChanged(button,entry.originalText);}for(const field of entry.fields)field.node.disabled=!!field.disabled;if(state){renderUI();window.gardenPlayerUI?.update(state,me);}showPending();}
 }
 async function poll(){
@@ -67,10 +85,19 @@ $('#reset').onclick=async()=>{if(confirm('Neue Runde für alle starten? Garten, 
 $('#leave').onclick=async()=>{if(await act('leave')){localStorage.removeItem('freyse-token');localStorage.removeItem('freyse-id');token=null;await poll();}};
 $('#audio').onclick=async()=>{try{const on=await gardenAudio.toggle();$('#audio').textContent=on?'♫ Ton an · stummschalten':'♫ Ton einschalten';$('#audio').setAttribute('aria-pressed',String(on));}catch(error){notice(error.message,true);}};
 $('#buy-beer').onclick=async()=>{await act('buy_beer');await poll();};
-$('#buy-shovel').onclick=async()=>{
-  if(me&&me.shovel_until>state.clock){mode='shovel';selected=null;radialTowerId=null;upgradeCandidate=null;renderRadial();renderSelection();return;}
-  if(await act('buy_shovel')){mode='shovel';selected=null;radialTowerId=null;upgradeCandidate=null;renderRadial();await poll();}
-};
+async function activateSpade(){
+  if(!me)return rejectAction('Bitte zuerst der Familie beitreten.');
+  if(state.paused)return rejectAction('Spiel pausiert. Der Gastgeber setzt die Runde fort.');
+  if(me.shovel_until<=state.clock){
+    if(state.phase!=='wave')return rejectAction('Den Spaten gibt es während einer laufenden Angriffswelle.');
+    if(!state.enemies.some(e=>e.layer==='surface'&&e.hp>0))return rejectAction('Kein oberirdischer Maulwurf zu sehen. Der Spaten trifft nur an der Oberfläche.');
+    if(state.money<50)return rejectAction('Spaten kostet 50 M$. Es fehlen '+(50-state.money)+' M$ in der gemeinsamen Kasse.');
+    if(!await act('buy_shovel'))return;
+  }
+  mode='shovel';selected=null;radialTowerId=null;upgradeCandidate=null;renderRadial();renderSelection();window.gardenPlayerUI?.hideArsenal();renderUI();
+}
+$('#buy-shovel').onclick=activateSpade;$('#spade-action').onclick=activateSpade;
+$('#dismiss-error').onclick=()=>{$('#action-error').hidden=true;errorUntil=0;};
 $('#focus').onclick=()=>{const enabled=document.body.classList.toggle('focus-mode');$('#focus').textContent=enabled?'Fokus beenden':'Fokusmodus';$('#focus').setAttribute('aria-pressed',String(enabled));};
 $('#volume').oninput=event=>gardenAudio.setVolume(Number(event.target.value)/100);
 $('#buildtab').onclick=()=>switchTab(false);$('#caretab').onclick=()=>switchTab(true);
@@ -226,8 +253,9 @@ function renderUpgradeContext(){
   const left=projected.x+150+280<canvas.clientWidth?projected.x+145:projected.x-425;panel.style.left=Math.max(8,Math.min(canvas.clientWidth-288,left))+'px';panel.style.top=Math.max(8,Math.min(canvas.clientHeight-330,projected.y-140))+'px';
   panel.append(addText('h3',state.catalog[tower.kind].name+' · Stufe '+tower.level),addText('p','Aktuell: Schaden '+tower.damage+' · Reichweite '+tower.range.toFixed(1)+' Felder · '+layerNames[state.catalog[tower.kind].layer],'upgrade-current'));
   const close=addText('button','×','upgrade-close');close.setAttribute('aria-label','Upgrade-Kontext schließen');close.onclick=()=>{selected=null;radialTowerId=null;upgradeCandidate=null;renderRadial();};panel.append(close);
-  if(!allowed){panel.append(addText('p','Dieses Beet verwaltet ein anderes Familienmitglied. Auf dem Rasen dürfen alle verbessern.'));return;}
+  if(!allowed){const owner=state.players.find(p=>p.id===state.assignments[biomeAt(tower.x+.5,tower.y+.5).id]);panel.append(addText('p','Dieses Beet verwaltet '+(owner?.name||'ein anderes Familienmitglied')+'. Auf dem Rasen dürfen alle verbessern.'));return;}
   if(!tower.options.length){panel.append(addText('p','Maximale Ausbaustufe erreicht.'));return;}
+  if(tower.options.length&&state.money<Math.min(...tower.options.map(o=>o.cost)))panel.append(addText('p','Nicht genug Geld: mindestens '+Math.min(...tower.options.map(o=>o.cost))+' M$ nötig, '+state.money+' M$ vorhanden.'));
   panel.append(addText('p','Erst eine Verbesserung auswählen. Geld wird erst mit der Bestätigung ausgegeben.'));
   for(const o of tower.options){const b=addText('button',o.name+' · '+o.cost+' M$','upgrade-choice'+(o.id===option?.id?' chosen':''));b.append(addText('small','Stufe '+tower.level+' → '+(tower.level+1)+' · '+upgradePreview(tower,o)),addText('small',o.detail));b.disabled=state.money<o.cost;b.onclick=()=>chooseUpgrade(tower.id,o.id);panel.append(b);}
   if(option)panel.append(addText('p',upgradePreview(tower,option),'upgrade-preview'));
@@ -277,10 +305,13 @@ function renderUI(){
   const below=s.towers.filter(t=>t.kind==='sound').length,above=s.towers.filter(t=>['gnome','net'].includes(t.kind)).length;$('#defense-check').textContent='Abwehrcheck: '+below+' unterirdisch · '+above+' oberirdisch'+(!below?' — Vibrationsgerät ergänzen.':!above?' — Selbstschuss- oder Zangenfallen ergänzen.':' — beide Ebenen abgedeckt.');$('#defense-check').classList.toggle('warning',!below||!above);
   const fight=!s.paused&&['break','wave'].includes(s.phase),active=me&&me.shovel_until>s.clock,canShovel=!s.paused&&s.phase==='wave'&&s.enemies.some(e=>e.layer==='surface'&&e.hp>0);
   $('#buy-beer').disabled=!me||!fight||s.bottles>=20||s.money<150;
-  $('#buy-shovel').disabled=!me||(!active&&(!canShovel||s.money<50));$('#buy-shovel').classList.toggle('shovel-active',!!active);textIfChanged($('#buy-shovel'),active?'Spaten wählen · aktiv':'Spaten kaufen · 50 M$');
+  $('#buy-shovel').disabled=!me||s.paused;$('#buy-shovel').setAttribute('aria-disabled',String(!active&&(!canShovel||s.money<50)));
+  $('#spade-action').hidden=!me;$('#spade-action').disabled=!!s.paused;$('#spade-action').setAttribute('aria-pressed',String(mode==='shovel'&&!!active));$('#spade-action').classList.toggle('spade-ready',!!active&&me.shovel_next<=s.clock);
+  $('#spade-label').textContent=active?'Spaten · '+Math.max(0,me.shovel_until-s.clock).toFixed(1)+' s':'Spaten · 50 M$';$('#spade-hint').textContent=active?(me.shovel_next>s.clock?'Nächster Hieb in '+Math.ceil(me.shovel_next-s.clock)+' s':mode==='shovel'?'Bereit · Maulwurf anklicken':'Aktiv · zum Auswählen klicken'):'Nur oberirdische Gegner';
+  $('#spade-action').title=active?'Gezielt auf einen oberirdischen Maulwurf klicken.':'8 Kampfsekunden, höchstens ein Hieb pro Sekunde.';$('#buy-shovel').classList.toggle('shovel-active',!!active);textIfChanged($('#buy-shovel'),active?'Spaten wählen · aktiv':'Spaten kaufen · 50 M$');
   $('#shovel-status').textContent=active?Math.max(0,me.shovel_until-s.clock).toFixed(1)+' s übrig · '+(me.shovel_next>s.clock?'nächster Hieb in '+Math.ceil(me.shovel_next-s.clock)+' s':'Hieb bereit'):'8 Kampfsekunden · maximal ein Hieb pro Sekunde';
   if(mode==='shovel'&&!active){mode='build';selectionKey='';}
-  canvas.style.cursor=mode==='shovel'&&me?.shovel_next>s.clock?'not-allowed':'crosshair';
+  canvas.style.cursor=mode==='shovel'?(me?.shovel_next>s.clock?'not-allowed':weaponImage('spade')+' 16 28, crosshair'):'crosshair';
 
   $('#dockstatus').textContent=s.paused?'Spielstand pausiert · '+(host?'Mit Fortsetzen geht es weiter.':'Der Gastgeber setzt die Runde fort.'):host?(s.phase==='wave'?'Welle läuft · '+s.enemies.length+' Maulwürfe im Garten':s.phase==='break'?'Bereit zum Planen · Verbrauchsmittel pausieren':'Du steuerst die Familienrunde'):'Die Wellen steuert der Gastgeber.';
   renderTools();renderSelection();renderAssignments();
@@ -437,7 +468,7 @@ function drawEffects(){
     if(event.kind==='collapse'){
       ctx.save();ctx.translate(x,y);roundRect(-21,6,39,12,5,'#344c3e');roundRect(-15,-11,28,20,3,'#dbb353');roundRect(-10,-23,18,15,3,'#7398a1');ctx.strokeStyle='#dbb353';ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(8,-6);ctx.lineTo(28,-27);ctx.lineTo(42,0);ctx.stroke();roundRect(35,-2,18,12,3,'#71867b');ctx.restore();
     }
-    if(event.kind==='shovel_hit'||event.kind==='shovel_miss'){ctx.fillStyle='#ffe8a2';ctx.font='bold 24px system-ui';ctx.fillText(event.kind==='shovel_hit'?'PLÖPP!':'DANEBEN',x-25,y-25-age*20);ctx.strokeStyle='#d7b984';ctx.lineWidth=7;ctx.beginPath();ctx.moveTo(x+30,y-50);ctx.lineTo(x,y);ctx.stroke();}
+    if(event.kind==='shovel_hit'||event.kind==='shovel_miss'){ctx.fillStyle='#ffe8a2';ctx.font='bold 24px system-ui';ctx.fillText(event.kind==='shovel_hit'?'PLÖPP!':'DANEBEN',x-25,y-35-age*20);ctx.save();ctx.translate(x,y);ctx.rotate(-.8+Math.sin(Math.min(1,age*3)*Math.PI)*1.1);roundRect(-4,-68,8,70,3,'#d7b984');roundRect(-13,0,26,30,4,'#a9b9a2');ctx.strokeStyle='#fff0bb';ctx.lineWidth=3;ctx.strokeRect(-13,0,26,30);ctx.beginPath();ctx.ellipse(0,-75,10,9,0,0,7);ctx.stroke();ctx.restore();}
     if(event.kind==='hit'||event.kind==='miss'){
       ctx.fillStyle=event.kind==='hit'?'#fff6c9':'#e4e4d3';ctx.font='bold 15px system-ui';ctx.shadowColor='#35513a';ctx.shadowBlur=4;ctx.fillText(event.kind==='hit'?'−'+event.damage:'DANEBEN',x-12,y-28-age*25);ctx.shadowBlur=0;
     }
@@ -478,7 +509,7 @@ function drawHover(){
 function draw(){
   requestAnimationFrame(draw);layoutField();maybeOpenHover();ctx.clearRect(0,0,1200,800);
   if(window.gardenWorld?.ready&&!window.gardenWorld.disabled&&state){
-    window.gardenWorld.draw(state,{hover,selected,radialTowerId,kind,mode,wallStart,wallEnd,previewChoice:upgradeCandidate,eventSeen,meId:me?.id,tunnelView:$('#tunnelview').checked});return;
+    window.gardenWorld.draw(state,{hover,selected,radialTowerId,kind,mode,wallStart,wallEnd,previewChoice:upgradeCandidate,errorSpot,shovelReady:me?.shovel_next<=state.clock,eventSeen,meId:me?.id,tunnelView:$('#tunnelview').checked});return;
   }
   drawTerrain();drawTunnels();drawOwners();drawTerrace();
   if(!state)return;
@@ -486,6 +517,7 @@ function draw(){
   drawCrate();for(const t of state.towers)drawTower(t);
   for(const e of [...state.enemies].sort((a,b)=>a.y-b.y))drawEnemy(e);
   drawEffects();drawWarnings();drawHover();
+  if(errorSpot&&errorSpot.until>performance.now()){ctx.strokeStyle='#c94f35';ctx.lineWidth=4;ctx.strokeRect(errorSpot.x*50+2,errorSpot.y*50+2,46,46);ctx.lineWidth=1;}
   if(['won','lost'].includes(state.phase)){
     roundRect(280,290,640,155,15,'#213e33e5');ctx.textAlign='center';ctx.fillStyle='#f7edce';ctx.font='bold 31px Georgia';
     ctx.fillText(state.phase==='lobby'?'Die FREYSE-Gartenwache':state.phase==='won'?'Garten und Bier gerettet!':state.bottles===0?'Der Kasten ist leer!':'Der Rasen braucht Urlaub.',600,351);

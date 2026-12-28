@@ -42,6 +42,8 @@ vm.createContext(sandbox);vm.runInContext(fs.readFileSync(__dirname+'/public/aud
   audio.update({...audio.state,phase:'lobby'});await audio.syncLobby();assert(audio.lobbySource);assert.equal(loads,1,'Decoded music reused');
   await audio.toggle();assert.equal(audio.lobbySource,null);await audio.toggle();await audio.syncLobby();assert(audio.lobbySource);
   audio.lastEffect=-100;audio.effect('fire','sound',0,8);audio.lastEffect=-100;audio.effect('fire','sound',24,8);assert(pans.includes(-.8));assert(pans.includes(.8));assert.equal(audio.effectPan,0);
+  audio.lastEffect=-100;audio.lastHitAt=-100;audio.effect('fire','sound');const afterShot=oscillators;audio.effect('hit','sound');assert(oscillators>=afterShot+3,'Shot must not suppress the impact squeak');
+  const afterHit=oscillators;audio.effect('repelled');assert(oscillators>=afterHit+2,'Exit has a distinct vocal cue');
   assert(oscillators>50);assert(buffers>10);
   audio.state={...audio.state,clock:10};audio.lastEvent=500;audio.update({phase:'lobby',wave:0,clock:0,enemies:[],remaining:0,specials:[],events:[]});assert.equal(audio.lastEvent,0);
   assert.equal(await audio.toggle(),false);const before=oscillators;audio.effect('won');audio.beat();assert.equal(oscillators,before);

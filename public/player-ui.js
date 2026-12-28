@@ -43,5 +43,5 @@
   settings.onclick=()=>{if(!dialog.open)dialog.showModal();};close.onclick=()=>dialog.close();dialog.addEventListener('click',event=>{if(event.target!==dialog)return;const r=dialog.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)dialog.close();});
   // Native dialog supplies focus containment, Escape and focus restoration.
   window.addEventListener('resize',updateRoster);
-  window.gardenPlayerUI={update(s,me){lastState=s;lastMe=me;refreshView();document.body.classList.toggle('has-player',!!me);updateRoster();const info=$('#selection b');inspector.querySelector('summary').textContent=info?.textContent||'Auswahl & Wirkung';}};
+  window.gardenPlayerUI={hideArsenal(){if(window.matchMedia?.('(max-width: 760px)').matches)collapse(true);},update(s,me){lastState=s;lastMe=me;refreshView();document.body.classList.toggle('has-player',!!me);updateRoster();const info=$('#selection b');inspector.querySelector('summary').textContent=info?.textContent||'Auswahl & Wirkung';}};
 })();
