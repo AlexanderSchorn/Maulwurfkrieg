@@ -1,3 +1,11 @@
+## Passende Waffenmodelle und Symbole
+
+Die neuen Bezeichnungen haben jetzt eigene Grafiken in 3D, 2D und der Waffenliste: gelber Vibrationsstab, gebundenes Haarbüschel, Geotextilwand, kompakte rote Selbstschussfalle, Lautsprecher-Störgerät, zweibackige Zangenfalle, grüner Vergrämungsmittel-Behälter und Schlagfalle auf Holzbrett. Aufwertungen verstärken das jeweilige Gerät sichtbar. Die alten Gartenzwerg-, Sprenger-, Netz- und Glockenmodelle sind ersetzt.
+
+Zangen- und Schlagfalle schnappen beim Auslösen zu. Das Störgerät zeigt Schallimpulse statt Wasser; die Zangenfalle zeigt eine Klemmbewegung statt eines Netzes. Der Spaten hat ein passendes Symbol, beim Tunnelumgraben erscheint kurz ein kleiner Minibagger. Preise, Reichweiten, Zielebenen und gespeicherte Geräte-IDs bleiben erhalten.
+
+Es sind reine Browser-Änderungen: Die Spielseite neu laden genügt, ein Serverneustart ist dafür nicht nötig.
+
 ## Einstellbare Wellen, direkte Aktionsrückmeldung und neue Namen
 
 In der Lobby steht **Wellen (1–20)** direkt über dem Spielfeld. Der Gastgeber setzt die Anzahl mit „Übernehmen“, alle anderen sehen sie. Vorgabe sind fünf Wellen. Die gewählte Zahl bleibt beim Speichern und für die nächste Familienrunde erhalten. Nach Spielstart wird sie gesperrt. Die letzte gewählte Welle und das optionale einmalige Rückkehrer-Nachspiel bestimmen den Sieg. Ab der fünften Welle bleibt die Grundmenge pro Welle gedeckelt; Gegner-Ausdauer wächst mit der Wellennummer weiter.
@@ -18,7 +26,7 @@ Die Namen folgen der vom Nutzer gelieferten Reportage-Liste, bei unveränderten 
 | Schaufel | Spaten |
 | Tunnel einstürzen | Minibagger – Tunnel umgraben |
 
-Geotextil bleibt als zusätzliche vorhandene Abwehr bestehen. Diese Änderung ergänzt keine realen Bedien- oder Bauanleitungen. Die Modelle und die bisherigen Spielwirkungen werden nicht vollständig durch realistische Geräte ersetzt.
+Geotextil bleibt als zusätzliche vorhandene Abwehr bestehen. Diese Änderung ergänzt keine realen Bedien- oder Bauanleitungen. Die Geräte bleiben stilisierte Spielmodelle; ihre bisherigen Spielwirkungen bleiben erhalten.
 
 Aktivierung: Ein Serverneustart ist erforderlich. Laufende Sitzungen werden entsprechend der Nutzeranweisung erst nach ausdrücklicher Zustimmung neu gestartet.
 

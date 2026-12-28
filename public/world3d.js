@@ -146,29 +146,33 @@ export class GardenScene {
     for(const b of state.biomes){const index=state.players.findIndex(p=>p.id===state.assignments[b.id]),owner=state.players[index];const group=new THREE.Group();group.position.set(wx(b.x+.35),groundHeight(b.x+.35,b.y+b.h-.2,state),wz(b.y+b.h-.2));mesh('cylinder','woodDark',0,.34,0,.025,.68,.025,0,0,0,group);mesh('box',COLOR_PLAYERS[Math.max(0,index)],.18,.57,0,.36,.22,.025,0,0,0,group);this.entityGroup.add(group);this.areaLabels.push(group);}
   }
   makeTower(t){
-    const root=new THREE.Group(),body=new THREE.Group();root.add(body);let rotor=null;
+    const root=new THREE.Group(),body=new THREE.Group();root.add(body);let rotor=null;const jaws=[];
     mesh('cylinder','earthDark',0,.08,0,.35,.13,.35,0,0,0,body);
     if(t.kind==='sound'){
-      mesh('box','darkMetal',0,.24,0,.39,.28,.35,0,0,0,body);mesh('cylinder','metal',0,.52,0,.045,.45,.045,0,0,0,body);mesh('sphere','cream',0,.76,0,.3,.22,.23,0,0,0,body);mesh('cylinder','darkMetal',.04,.77,.19,.12,.05,.12,Math.PI/2,0,0,body);mesh('sphere','gold',0,.82,0,.055,.055,.055,0,0,0,body);
+      mesh('cylinder','metal',0,.34,0,.045,.58,.045,0,0,0,body);mesh('cylinder','yellow',0,.67,0,.18,.46,.18,0,0,0,body);mesh('cylinder','darkMetal',0,.91,0,.2,.08,.2,0,0,0,body);mesh('cylinder','darkMetal',0,.52,0,.19,.05,.19,0,0,0,body);mesh('sphere','gold',0,.96,0,.045,.035,.045,0,0,0,body);
     }else if(t.kind==='hair'){
-      for(let i=0;i<12;i++)mesh('cylinder',i%2?'woodLight':'woodDark',(i%4-.5)*.09,.22,Math.floor(i/4)*.08-.12,.025,.4,.025,.2+i*.04,0,(i%3-1)*.24,body);mesh('torus','wood',.1,.15,0,.21,.21,.21,Math.PI/2,0,0,body);
+      mesh('sphere','woodDark',0,.16,0,.26,.12,.19,0,0,0,body);
+      for(let i=0;i<16;i++){const angle=i*.65;mesh('cylinder',i%3?'woodDark':'woodLight',Math.cos(angle)*.13,.28+Math.sin(i)*.025,Math.sin(angle)*.1,.012,.48,.012,Math.cos(angle)*.48,0,Math.sin(angle)*.48,body);}
+      mesh('torus','cream',0,.19,0,.16,.16,.16,Math.PI/2,0,0,body);
     }else if(t.kind==='wall'){
       mesh('box','metal',0,.43,0,.96,.76,.12,0,0,0,body);for(const x of [-.43,.43])mesh('box','darkMetal',x,.46,0,.075,.92,.14,0,0,0,body);for(let i=-2;i<=2;i++)mesh('box','cream',i*.16,.44,.07,.02,.66,.015,0,0,0,body);
     }else if(t.kind==='gnome'){
-      mesh('sphere','blue',0,.3,0,.23,.28,.2,0,0,0,body);mesh('sphere','skin',0,.61,0,.2,.19,.18,0,0,0,body);mesh('cone','red',0,.96,0,.27,.52,.25,0,0,-.14,body);mesh('cone','white',0,.47,.16,.16,.29,.08,0,0,Math.PI,body);mesh('sphere','skin',0,.6,.2,.07,.06,.08,0,0,0,body);for(const x of [-.13,.13])mesh('sphere','woodDark',x,.12,.1,.1,.08,.15,0,0,0,body);mesh('cylinder','gold',.25,.39,.1,.065,.38,.065,0,0,-Math.PI/2,body);
+      // Deliberately stylized game prop, without a real device's internal mechanism.
+      mesh('box','woodDark',0,.16,0,.7,.13,.52,0,0,0,body);mesh('box','red',0,.36,0,.5,.3,.38,0,0,0,body);mesh('cylinder','metal',0,.4,.25,.13,.5,.13,Math.PI/2,0,0,body);mesh('cylinder','black',0,.4,.51,.085,.015,.085,Math.PI/2,0,0,body);mesh('box','yellow',0,.53,0,.32,.055,.25,0,0,0,body);for(const x of [-.11,.11])mesh('box','darkMetal',x,.565,0,.045,.015,.25,0,0,.25,body);mesh('sphere','gold',-.27,.34,-.03,.05,.05,.05,0,0,0,body);
     }else if(t.kind==='sprinkler'){
-      mesh('cylinder','leafDark',0,.22,0,.27,.2,.27,0,0,0,body);mesh('cylinder','metal',0,.43,0,.035,.37,.035,0,0,0,body);rotor=new THREE.Group();rotor.position.y=.64;body.add(rotor);mesh('box','blue',0,0,0,.7,.055,.07,0,0,0,rotor);for(const x of [-.32,.32])mesh('sphere','metal',x,0,0,.065,.065,.065,0,0,0,rotor);
+      mesh('cylinder','darkMetal',0,.18,0,.26,.14,.26,0,0,0,body);mesh('cylinder','metal',0,.44,0,.045,.49,.045,0,0,0,body);rotor=new THREE.Group();rotor.position.y=.69;body.add(rotor);mesh('box','blue',0,0,0,.48,.43,.3,0,0,0,rotor);mesh('cylinder','darkMetal',0,0,.17,.17,.055,.17,Math.PI/2,0,0,rotor);mesh('cylinder','cream',0,0,.205,.1,.02,.1,Math.PI/2,0,0,rotor);mesh('cylinder','metal',.15,.39,-.06,.018,.4,.018,0,0,-.2,body);mesh('sphere','red',.19,.61,-.06,.035,.035,.035,0,0,0,body);
     }else if(t.kind==='net'){
-      for(const x of [-.28,.28])for(const z of [-.28,.28])mesh('cylinder','wood',x,.27,z,.025,.5,.025,0,0,0,body);
-      for(let i=-2;i<=2;i++){mesh('box','cream',i*.12,.5,0,.018,.018,.6,0,0,0,body);mesh('box','cream',0,.5,i*.12,.6,.018,.018,0,0,0,body);}
+      mesh('box','darkMetal',0,.12,0,.7,.1,.58,0,0,0,body);mesh('torus','metal',0,.2,0,.13,.13,.13,Math.PI/2,0,0,body);
+      for(const side of [-1,1]){const jaw=new THREE.Group();jaw.position.set(side*.24,.18,0);body.add(jaw);jaw.userData.side=side;jaws.push(jaw);mesh('box','metal',0,.17,0,.08,.34,.52,0,0,0,jaw);for(let i=-1;i<=1;i++)mesh('cone','cream',-side*.065,.32,i*.17,.055,.13,.055,0,0,side*Math.PI/2,jaw);}
+      mesh('box','gold',0,.2,.02,.18,.035,.2,0,0,0,body);
     }else if(t.kind==='foam'){
-      mesh('cylinder','violet',0,.39,0,.22,.58,.22,0,0,0,body);mesh('cylinder','metal',0,.72,0,.1,.1,.1,0,0,0,body);mesh('sphere','cream',0,.4,.215,.12,.14,.04,0,0,0,body);for(let i=0;i<3;i++)mesh('sphere',material('violet',{transparent:true,opacity:.5}),-.17+i*.15,.89+(i%2)*.1,0,.13,.13,.13,0,0,0,body);
-    }else{
-      for(const x of [-.22,.22])mesh('box','wood',x,.5,0,.06,.85,.06,0,0,0,body);mesh('box','wood',0,.9,0,.6,.07,.07,0,0,0,body);mesh('cone','gold',0,.53,0,.27,.43,.27,Math.PI,0,0,body);mesh('sphere','woodDark',0,.26,0,.06,.08,.06,0,0,0,body);
+      mesh('cylinder','leafDark',0,.37,0,.2,.54,.2,0,0,0,body);mesh('cylinder','cream',0,.68,0,.13,.1,.13,0,0,0,body);mesh('cylinder','darkMetal',0,.77,0,.1,.08,.1,0,0,0,body);mesh('box','cream',0,.4,.2,.22,.24,.025,0,0,0,body);mesh('sphere','leaf',0,.41,.23,.06,.1,.025,0,0,-.4,body);
+    }else if(t.kind==='bell'){
+      mesh('box','woodLight',0,.14,0,.68,.13,.78,0,0,0,body);mesh('box','red',0,.22,.15,.23,.04,.22,0,0,0,body);const bar=new THREE.Group();bar.position.set(0,.24,-.24);body.add(bar);bar.userData.side=1;jaws.push(bar);for(const x of [-.24,.24])mesh('box','metal',x,0,.24,.055,.055,.51,0,0,0,bar);mesh('box','metal',0,0,.5,.53,.055,.06,0,0,0,bar);mesh('torus','darkMetal',0,.24,-.24,.095,.095,.095,0,Math.PI/2,0,body);
     }
     const upgrades=new THREE.Group();body.add(upgrades);const hp=healthBar();hp.position.y=1.27;root.add(hp);const stars=label('★',0,1.03,0,.6,'#f7df99',null);root.add(stars);
-    const cracks=line([new THREE.Vector3(-.3,.72,.09),new THREE.Vector3(-.1,.51,.09),new THREE.Vector3(-.18,.38,.09),new THREE.Vector3(.18,.15,.09)],'earthDark');cracks.visible=false;body.add(cracks);
-    this.entityGroup.add(root);return {root,body,hp,stars,rotor,cracks,upgrades,kind:t.kind,level:1};
+    const cracks=line([new THREE.Vector3(-.3,.72,.09),new THREE.Vector3(-.1,.51,.09),new THREE.Vector3(-.18,.38,.09),new THREE.Vector3(.18,.15,.09)],'earthDark');cracks.visible=false;cracks.scale.y=['hair','net','bell'].includes(t.kind)?.45:1;body.add(cracks);
+    this.entityGroup.add(root);return {root,body,hp,stars,rotor,jaws,cracks,upgrades,kind:t.kind,level:1};
   }
   makeMole(e){
     const root=new THREE.Group(),above=new THREE.Group(),below=new THREE.Group();root.add(above,below);const fur=e.kind==='party'?'furParty':'fur';
@@ -201,7 +205,8 @@ export class GardenScene {
     this.syncMap(this.towerModels,state.towers,this.makeTower,(m,t)=>{
       m.root.position.set(wx(t.x+.5),groundHeight(t.x+.5,t.y+.5,state),wz(t.y+.5));m.root.userData.tile={x:t.x,y:t.y};m.root.rotation.y=t.kind==='wall'&&state.towers.some(o=>o.kind==='wall'&&o.x===t.x&&Math.abs(o.y-t.y)===1)?Math.PI/2:0;
       const constructing=t.ready>state.clock;m.body.position.y=constructing?-.15:0;m.body.scale.setScalar((constructing?.8:1)*(1+(t.level-1)*.05));
-      if(m.rotor)m.rotor.rotation.y=time*(state.phase==='wave'?5:1);if(state.phase==='wave'&&t.hp<t.maxhp&&state.clock-t.damaged_at<.18)m.body.rotation.z=Math.sin(time*44)*.07;else m.body.rotation.z=0;
+      if(m.rotor)m.rotor.rotation.y=Math.sin(time*1.5)*.4;
+      const snap=Math.max(0,1-(state.clock-t.fired_at)/.28);for(const jaw of m.jaws||[]){if(t.kind==='net')jaw.rotation.z=jaw.userData.side*(.55-snap*.65);else jaw.rotation.x=-.8+snap*.8;}if(state.phase==='wave'&&t.hp<t.maxhp&&state.clock-t.damaged_at<.18)m.body.rotation.z=Math.sin(time*44)*.07;else m.body.rotation.z=0;
       m.cracks.visible=t.hp<t.maxhp*.88;setHealth(m.hp,t.hp,t.maxhp,camera);m.stars.visible=t.level>1;
       if(m.level!==t.level){this.buildUpgradeAttachments(m,t);m.root.remove(m.stars);m.stars.material?.dispose();m.stars=label('★'.repeat(t.level),0,1.1,0,.75,'#f4d782',null);m.root.add(m.stars);m.stars.visible=t.level>1;m.level=t.level;}
     });
@@ -226,13 +231,13 @@ export class GardenScene {
     model.upgrades.clear();
     for(let tier=2;tier<=t.level;tier++){
       const side=tier===2?-1:1;
-      if(t.kind==='sound'){mesh('cylinder','gold',side*.28,.79,0,.12,.24,.12,0,0,Math.PI/2,model.upgrades);mesh('sphere','darkMetal',side*.4,.79,0,.07,.07,.07,0,0,0,model.upgrades);}
-      else if(t.kind==='gnome'){mesh('cylinder','gold',side*.28,.45,.12,.065,.4,.065,0,0,-Math.PI/2,model.upgrades);mesh('box','gold',0,.83+((tier-2)*.09),0,.39,.045,.35,0,0,0,model.upgrades);}
+      if(t.kind==='sound'){mesh('torus','gold',0,.62+(tier-2)*.15,0,.21,.21,.21,Math.PI/2,0,0,model.upgrades);}
+      else if(t.kind==='gnome'){mesh('box','metal',side*.29,.35,0,.07,.29,.45,0,0,0,model.upgrades);mesh('box','gold',0,.59+(tier-2)*.055,-.02,.37,.035,.2,0,0,0,model.upgrades);}
       else if(t.kind==='wall'){mesh('box',tier===3?'gold':'wood',0,.28+(tier-2)*.3,.11,.94,.1,.14,0,0,0,model.upgrades);}
-      else if(t.kind==='sprinkler'){mesh('box','blue',0,.7,0,.08,.06,.7+(tier-2)*.24,0,tier*.4,0,model.upgrades);}
-      else if(t.kind==='net'){for(const x of [-.32,.32])mesh('box','gold',x,.25+(tier-2)*.2,0,.04,.5,.65,0,0,0,model.upgrades);}
-      else if(t.kind==='foam'){mesh('cylinder','violet',side*.25,.4,0,.13,.56,.13,0,0,0,model.upgrades);mesh('sphere','cream',side*.25,.75,0,.11,.11,.11,0,0,0,model.upgrades);}
-      else if(t.kind==='bell'){mesh('cone','gold',side*.29,.55,0,.15,.3,.15,Math.PI,0,0,model.upgrades);}
+      else if(t.kind==='sprinkler'){mesh('box','darkMetal',side*.29,.7,0,.12,.38,.28,0,0,0,model.upgrades);mesh('sphere','gold',side*.29,.94,0,.04,.04,.04,0,0,0,model.upgrades);}
+      else if(t.kind==='net'){mesh('box','gold',side*.35,.19,0,.06,.13,.62,0,0,0,model.upgrades);}
+      else if(t.kind==='foam'){mesh('cylinder','leafDark',side*.25,.4,0,.13,.56,.13,0,0,0,model.upgrades);mesh('sphere','cream',side*.25,.75,0,.11,.11,.11,0,0,0,model.upgrades);}
+      else if(t.kind==='bell'){mesh('box','gold',side*.31,.23,0,.045,.09,.74,0,0,0,model.upgrades);mesh('torus','metal',side*.2,.27,-.24,.07,.07,.07,0,Math.PI/2,0,model.upgrades);}
       else{for(let i=0;i<4;i++)mesh('cylinder','woodLight',side*.2+i*.04,.25,.1,.025,.5,.025,.3,0,side*.2,model.upgrades);}
     }
   }
@@ -269,11 +274,14 @@ export class GardenScene {
       const spade=new THREE.Group();mesh('cylinder','woodLight',0,.65,0,.035,1.2,.035,0,0,0,spade);mesh('box','metal',0,.05,0,.32,.42,.08,0,0,0,spade);mesh('torus','wood',0,1.28,0,.13,.16,.1,0,0,0,spade);root.add(spade);parts.push(spade);
       for(let i=0;i<6;i++)parts.push(mesh('box',i%2?'gold':'violet',0,.25,0,.06,.05,.05,0,i,0,root));
     }else if(event.kind==='fire'){
-      if(['sound','bell','sprinkler'].includes(event.weapon))for(let i=0;i<3;i++){const ring=mesh('torus',material(event.weapon==='sprinkler'?'water':event.weapon==='bell'?'violet':'cream',{transparent:true,opacity:.6}),0,.03+i*.015,0,.1,.1,.1,Math.PI/2,0,0,root);parts.push(ring);}
+      if(['sound','bell','sprinkler'].includes(event.weapon))for(let i=0;i<3;i++){const ring=mesh('torus',material(event.weapon==='sprinkler'?'gold':event.weapon==='bell'?'metal':'cream',{transparent:true,opacity:.6}),0,.03+i*.015,0,.1,.1,.1,Math.PI/2,0,0,root);parts.push(ring);}
       if(event.weapon==='gnome'||event.weapon==='hair'){const bolt=mesh('sphere',event.weapon==='gnome'?'gold':'woodLight',0,.4,0,.08,.08,.08,0,0,0,root);parts.push(bolt);}
-      if(event.weapon==='foam')for(let i=0;i<5;i++)parts.push(mesh('sphere',material('violet',{transparent:true,opacity:.28}),0,.2,0,.12,.12,.12,0,0,0,root));
-      if(event.weapon==='net')for(let i=-2;i<=2;i++){const tx=event.tx-event.x,tz=event.ty-event.y;mesh('box','cream',tx+i*.12,.25,tz,.018,.018,.7,0,0,0,root);mesh('box','cream',tx,.25,tz+i*.12,.7,.018,.018,0,0,0,root);}
+      if(event.weapon==='foam')for(let i=0;i<5;i++)parts.push(mesh('sphere',material('leafLight',{transparent:true,opacity:.28}),0,.2,0,.12,.12,.12,0,0,0,root));
+      if(event.weapon==='net'){const tx=event.tx-event.x,tz=event.ty-event.y;for(const side of [-1,1]){const jaw=mesh('box','metal',tx+side*.3,.25,tz,.07,.18,.55,0,0,side*.4,root);jaw.userData.jaw=side;parts.push(jaw);}}
     }else if(['emerge','collapse','destroyed','infrastructure','repair','repelled','bell','party'].includes(event.kind)){
+      if(event.kind==='collapse'){
+        const digger=new THREE.Group();digger.userData.excavator=true;mesh('box','darkMetal',0,.12,0,.65,.2,.65,0,0,0,digger);mesh('box','yellow',0,.4,0,.52,.36,.48,0,0,0,digger);mesh('box','blue',0,.66,-.03,.38,.24,.32,0,0,0,digger);mesh('box','yellow',.36,.63,0,.16,.8,.16,0,0,-.7,digger);mesh('box','yellow',.71,.47,0,.13,.65,.13,0,0,.65,digger);mesh('box','metal',.88,.18,0,.3,.2,.36,0,0,-.3,digger);root.add(digger);parts.push(digger);
+      }
       const color=event.kind==='repair'?'leafLight':event.kind==='repelled'||event.kind==='party'?'gold':'earthLight';for(let i=0;i<7;i++)parts.push(mesh(event.kind==='repelled'?'box':'sphere',color,0,.1,0,.07,.06,.06,0,i,0,root));
     }
     const words={refill:'+1 BIER',shovel_hit:'PLÖPP!',shovel_miss:'DANEBEN',hit:'−'+event.damage,miss:'DANEBEN',steal:'−1 BIER',repair:'REPARIERT',destroyed:'DURCHBROCHEN',infrastructure:'WIRD UNTERGRABEN'};
@@ -285,12 +293,14 @@ export class GardenScene {
     for(const event of state.events){const since=seen?.get(event.id);if(since===undefined)continue;const age=(now-since)/1000;if(age<0||age>1.15)continue;active.add(event.id);let fx=this.effectModels.get(event.id);if(!fx){fx=this.makeEffect(event);this.effectModels.set(event.id,fx);}const fade=1-age/1.15;
       for(let i=0;i<fx.parts.length;i++){
         const part=fx.parts[i];
+        if(part.userData.excavator){part.scale.setScalar(Math.min(1,fade*3));part.rotation.y=Math.sin(age*3)*.1;continue;}
         if(event.kind==='shovel_hit'||event.kind==='shovel_miss'){
           if(i===0){part.position.y=.8-age*.5;part.rotation.z=-.9+Math.sin(Math.min(1,age*3)*Math.PI)*1.4;}
           else{part.position.set(Math.cos(i)*age,.25+Math.sin(Math.min(1,age)*Math.PI),Math.sin(i)*age);}
         }else if(event.kind==='fire'){
           if(['sound','bell','sprinkler'].includes(event.weapon)){const r=Math.max(.05,((age+i*.2)%1)*(event.radius||2));part.scale.setScalar(r);}
           else if(['gnome','hair'].includes(event.weapon)){const progress=Math.min(1,age*5);part.position.set((event.tx-event.x)*progress,.4+Math.sin(progress*Math.PI)*.35,(event.ty-event.y)*progress);}
+          else if(event.weapon==='net'){part.position.x=(event.tx-event.x)+part.userData.jaw*Math.max(.06,.3-age*.5);}
           else if(event.weapon==='foam'){part.position.set(Math.cos(i*1.3)*age*1.7,.3+age*.5,Math.sin(i*1.3)*age*1.7);part.scale.setScalar(.18+age*.5);}
         }else{part.position.set(Math.cos(i*2.3)*age*.8,.1+Math.sin(Math.min(1,age)*Math.PI)*.6,Math.sin(i*2.3)*age*.8);part.scale.setScalar(Math.max(.01,.08*fade));}
       }

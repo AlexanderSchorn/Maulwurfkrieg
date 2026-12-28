@@ -1,3 +1,10 @@
+## Waffenmodelle gemäß Bezeichnungen
+
+- 3D-Modelle, Aufwertungs-Anbauten, 2D-Zeichnungen und Inline-SVG-Symbole angepasst; vorhandene IDs und Spielregeln unverändert.
+- 3D-Prüfung umfasst weiterhin endliche Geometrie, Projektion/Picking aller Geräte und Aufwertungen; zusätzlich gegenläufige zuschnappende Zangen und Minibagger bei Tunnelumgrabung.
+- Browserprüfung im isolierten Testgarten auf Port 8886, alle acht Geräte und mehrere Stufen in 3D und 2D. Keine Fehler oder Warnungen in der Browserkonsole. Screenshots: outputs/Waffen-neue-Modelle-3D.jpg und outputs/Waffen-neue-Modelle-2D.jpg.
+- Laufender Spielserver und seine Runde nicht beendet oder verändert; keine Änderung an den Server-Spielregeln erforderlich.
+
 ## Lobby-Wellenzahl, Aktionsknöpfe und Waffennamen
 
 - Neue Tests: ausschließlich Gastgeber / Lobby, ganze Wellenzahl 1–20, komplette Runden mit 1/3/8/20 Wellen, Abschluss nach gewählter Zahl, einmaliges Nachspiel, Speicherung und Migration alter Spielstände mit Vorgabe fünf Wellen, Weiterverwendung der internen Waffen-IDs.

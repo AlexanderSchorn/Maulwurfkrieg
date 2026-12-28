@@ -39,6 +39,9 @@ const now=performance.now(),seen=new Map(state.events.map(e=>[e.id,now])),view={
 world.board.update(state,view,world.camera,now/1000);
 world.board.scene.updateMatrixWorld(true);assert(groundHeight(4.5,3.5,state)>groundHeight(1.5,1.5,state));for(const [x,y] of [[4,3],[17,3],[4,12],[19,12],[1,1],[12,8]]){const p=world.projectPoint(x+.5,y+.5,.01);assert.deepEqual(world.pickPoint(p.x,p.y),{x,y});}
 assert.equal(world.board.towerModels.size,8);assert.equal(world.board.moleModels.size,2);assert.equal(world.board.hillModels.size,state.hills.length);assert.equal(world.board.collapseModels.size,1);assert.equal(world.board.trailBodies.count,2);assert(!world.board.tunnels,'No full grid should be drawn');assert(world.board.effectModels.size>10);
+const clamp=state.towers.find(t=>t.kind==='net'),clampModel=world.board.towerModels.get(clamp.id),openAngle=clampModel.jaws[0].rotation.z;assert.equal(clampModel.jaws.length,2);
+clamp.fired_at=state.clock;world.board.update(state,view,world.camera,now/1000);assert.notEqual(clampModel.jaws[0].rotation.z,openAngle,'Zangenfalle must snap on firing');assert.equal(clampModel.jaws[0].rotation.z,-clampModel.jaws[1].rotation.z);
+const diggerEffect=[...world.board.effectModels.values()].find(e=>e.event.kind==='collapse');assert(diggerEffect.parts.some(p=>p.userData.excavator),'Tunnel collapse must show the digger prop');
 assert.equal(world.board.moleModels.get(state.enemies[0].id).below.visible,true);assert.equal(world.board.moleModels.get(state.enemies[1].id).above.visible,true);
 const matrix=new THREE.Matrix4();world.board.bottleBody.getMatrixAt(17,matrix);assert.equal(matrix.elements[0],0);world.board.bottleBody.getMatrixAt(16,matrix);assert(matrix.elements[0]>.1);
 let meshes=0,vertices=0;
