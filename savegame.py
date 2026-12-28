@@ -12,7 +12,7 @@ class GameStore:
         return dict(enabled=True,last_saved=self.last_saved,error=self.last_error,restored=self.restored)
     def capture(self,game):
         now=time.monotonic()*1000;anchor=game.pause_started_ms if game.paused and game.pause_started_ms is not None else now
-        state={k:v for k,v in vars(game).items() if k!='lock'}
+        state={k:v for k,v in vars(game).items() if k!='lock' and not k.startswith('_')}
         # JSON copies isolate the snapshot from later game mutations.
         state=json.loads(json.dumps(state,default=lambda v:sorted(v) if isinstance(v,set) else None,allow_nan=False))
         return dict(format=1,saved_at=time.time(),audio_elapsed_ms=max(0,anchor-game.audio_epoch_ms),audio_track_age_ms=max(0,anchor-game.audio_track_at_ms),game=state,random_state=random.getstate())
@@ -45,8 +45,8 @@ class GameStore:
         if not isinstance(blob,dict) or blob.get('format')!=1:raise ValueError('Unbekanntes Spielstandformat.')
         candidate=factory();state=blob.get('game')
         if isinstance(state,dict):
-            state.setdefault('total_waves',5);state.setdefault('revision',0)
-        if not isinstance(state,dict) or set(state)!=(set(vars(candidate))-{'lock'}):raise ValueError('Unvollständiger Spielstand.')
+            state.setdefault('total_waves',5);state.setdefault('revision',0);state.setdefault('attack_plan',{});state.setdefault('spawn_history',[])
+        if not isinstance(state,dict) or set(state)!=({k for k in vars(candidate) if k!='lock' and not k.startswith('_')}):raise ValueError('Unvollständiger Spielstand.')
         if state['phase'] not in ('lobby','break','wave','won','lost'):raise ValueError('Ungültige Spielphase.')
         for name,lo,hi in [('money',0,10**9),('health',0,100),('bottles',0,20),('wave',0,20),('total_waves',1,20),('clock',0,10**9)]:
             value=state[name]

@@ -41,7 +41,7 @@ class GameTests(unittest.TestCase):
         self.funded();start=(0,5);before=self.g.route(start);self.assertTrue(before)
         node=before[2];lane=min(1,int(node[1]*2/16));self.act([self.a,self.b][lane],'build',kind='wall',x=node[0],y=node[1]);self.running();self.g.tick(4)
         after=self.g.route(start);self.assertTrue(after);self.assertNotIn(node,after)
-        self.assertTrue(all(p in self.g.network for p in after));self.assertTrue(all(abs(a[0]-b[0])+abs(a[1]-b[1])==1 for a,b in zip(after,after[1:])))
+        self.assertTrue(all(p in self.g.network for p in after));self.assertTrue(all(max(abs(a[0]-b[0]),abs(a[1]-b[1]))==1 for a,b in zip(after,after[1:])))
     def test_collapse_expires_and_changes_route(self):
         self.funded();self.act(self.a,'collapse',x=4,y=5);self.assertIn((4,5),self.g.blocked());self.assertEqual(self.g.money,570)
         revision=self.g.path_revision;self.running();self.g.tick(21);self.assertNotIn((4,5),self.g.blocked());self.assertGreater(self.g.path_revision,revision)
@@ -250,7 +250,7 @@ class GameTests(unittest.TestCase):
         self.start();self.assertEqual(self.g.public()['traces'],[]);self.running();e=self.enemy()
         for _ in range(45):self.g.tick(.1)
         traces=self.g.public()['traces'];self.assertTrue(traces)
-        for ax,ay,bx,by in traces:self.assertEqual(abs(ax-bx)+abs(ay-by),1);self.assertIn((ax,ay),self.g.network);self.assertIn((bx,by),self.g.network)
+        for ax,ay,bx,by in traces:self.assertEqual(max(abs(ax-bx),abs(ay-by)),1);self.assertIn((ax,ay),self.g.network);self.assertIn((bx,by),self.g.network)
         self.g.dug_edges.clear();e['layer']='surface';e['switch_at']=999
         for _ in range(20):self.g.tick(.1)
         self.assertEqual(self.g.public()['traces'],[]);self.act(self.a,'reset');self.assertEqual(self.g.dug_edges,set())

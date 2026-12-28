@@ -1,3 +1,13 @@
+## Strategische Angriffsmuster und diagonale Wege
+
+Die Maulwürfe können ober- und unterirdisch diagonal zwischen benachbarten Feldern wechseln. Unterirdisch müssen beide Endpunkte zum Tunnelnetz gehören; eine gesperrte Tunnelecke darf nicht diagonal umgangen werden. Grabspuren zeigen tatsächlich zurückgelegte gerade und diagonale Abschnitte.
+
+Eintrittspunkte werden aus wechselnden Randfeldern gezogen. Bereits kürzlich benutzte Stellen werden zunächst gemieden. Die erste Welle bleibt eine langsame Rekrutenpatrouille mit sechs Sekunden Vorwarnung. Ab Welle zwei teilen sich Gruppen auf; spätere Wellen wechseln zwischen Zangenangriff, Ablenkungsmanöver, Spezialisten-Durchbruch und Rundum-Offensive. Die Gegnerzahl bleibt an die bestehende Wellenkurve gebunden.
+
+Spätere Trupps bevorzugen mit begrenzter Gewichtung schwächer gedeckte Zugänge und unterschiedliche Terrassenzugänge. Flankierer können Zwischenziele nutzen, Spezialisten greifen blockierte Korridore an und Bewegungsrouten werden an Knoten neu bewertet. Wege bleiben nachvollziehbar und Gegner teleportieren nicht. Das aktive Manöver wird angekündigt; Eintrittsmarkierungen bleiben erhalten.
+
+Neue Planungsdaten und Rollen werden mitgespeichert; ältere Spielstände erhalten Vorgabewerte. Die neue Gegner-KI benötigt einen ausdrücklich genehmigten Serverneustart zur Aktivierung.
+
 ## Spaten und Aktionsfeedback
 
 Der Spaten ist zusätzlich über einen festen Knopf am unteren linken Spielfeldrand erreichbar. Restlaufzeit, aktive Auswahl und Hieb-Abklingzeit werden dort angezeigt; ein Spaten-Cursor, eine größere Schlaganimation und eine Vorschau am Ziel machen die Bedienung klarer. Auf schmalen Geräten wird bei Spatenwahl die Abwehrleiste eingeklappt.

@@ -30,7 +30,7 @@ def cell(x,y):return (max(0,min(23,int(x))),max(0,min(15,int(y))))
 class Game:
     def __init__(self):self.lock=threading.RLock();self.players=[];self.host=None;self.reset()
     def reset(self):
-        self.paused=False;self.pause_started_ms=None;self.total_waves=getattr(self,'total_waves',5);self.revision=getattr(self,'revision',0)+1
+        self.attack_plan={};self.spawn_history=[];self._risk_cache={};self.paused=False;self.pause_started_ms=None;self.total_waves=getattr(self,'total_waves',5);self.revision=getattr(self,'revision',0)+1
         self.audio_epoch_ms=time.monotonic()*1000;self.audio_track='lobby';self.audio_track_at_ms=self.audio_epoch_ms;self.audio_wave=0
         self.dug_edges=set();self.assignments={};self.assignments_manual=False;self.phase='lobby';self.money=0;self.health=100;self.bottles=20;self.wave=0;self.clock=0;self.serial=0;self.factor=10
         self.towers=[];self.enemies=[];self.queue=[];self.hills=[];self.events=[];self.collapsed=[];self.pending=0;self.specials=[];self.finale=False;self.stolen_wave=0;self.event_serial=0;self.path_revision=0;self.last_variant=None
@@ -71,7 +71,7 @@ class Game:
         self.refresh_music()
         self.event_serial+=1;self.events.append(dict(id=self.event_serial,audio_at_ms=time.monotonic()*1000,kind=kind,x=x,y=y,at=self.clock,**extra));self.events=self.events[-160:]
     def public(self):
-        return dict(version=7,server_instance=SERVER_INSTANCE,revision=self.revision,total_waves=self.total_waves,paused=self.paused,audio_epoch_ms=self.audio_epoch_ms,audio_track=self.audio_track,audio_track_at_ms=self.audio_track_at_ms,services=dict(beer_cost=150,shovel_cost=50,shovel_duration=8,shovel_cooldown=1),traces=[list(edge) for edge in sorted(self.dug_edges)],terrace=TERRACE,assignments=self.assignments,mark_limit=50,phase=self.phase,money=self.money,health=self.health,bottles=self.bottles,wave=self.wave,clock=self.clock,factor=self.factor,host=self.host,log=self.log,towers=self.towers,enemies=self.enemies,hills=self.hills,collapsed=self.collapsed,events=self.events,remaining=len(self.queue),pending=self.pending,specials=self.specials,finale=self.finale,catalog=CATALOG,biomes=BIOMES,tunnels=[list(p) for p in sorted(self.network)],warnings=[dict(x=q['x'],y=q['y'],side=q['side'],in_seconds=round(q['at']-self.clock,1),party=q['kind']=='party') for q in self.queue if 0<q['at']-self.clock<=6],players=[dict({k:v for k,v in p.items() if k not in ('token','recovery_code')},reconnect_required=bool(p.get('recovery_code'))) for p in self.players])
+        return dict(version=7,attack_plan=self.attack_plan,server_instance=SERVER_INSTANCE,revision=self.revision,total_waves=self.total_waves,paused=self.paused,audio_epoch_ms=self.audio_epoch_ms,audio_track=self.audio_track,audio_track_at_ms=self.audio_track_at_ms,services=dict(beer_cost=150,shovel_cost=50,shovel_duration=8,shovel_cooldown=1),traces=[list(edge) for edge in sorted(self.dug_edges)],terrace=TERRACE,assignments=self.assignments,mark_limit=50,phase=self.phase,money=self.money,health=self.health,bottles=self.bottles,wave=self.wave,clock=self.clock,factor=self.factor,host=self.host,log=self.log,towers=self.towers,enemies=self.enemies,hills=self.hills,collapsed=self.collapsed,events=self.events,remaining=len(self.queue),pending=self.pending,specials=self.specials,finale=self.finale,catalog=CATALOG,biomes=BIOMES,tunnels=[list(p) for p in sorted(self.network)],warnings=[dict(x=q['x'],y=q['y'],side=q['side'],in_seconds=round(q['at']-self.clock,1),party=q['kind']=='party') for q in self.queue if 0<q['at']-self.clock<=6],players=[dict({k:v for k,v in p.items() if k not in ('token','recovery_code')},reconnect_required=bool(p.get('recovery_code'))) for p in self.players])
     def player(self,token):return next((p for p in self.players if p['token']==token),None)
     def upgrades(self,t):
         if t['level']>=3:return []
@@ -221,6 +221,51 @@ class Game:
     def spend(self,cost):
         if self.money<cost:raise ValueError('Die gemeinsame Kasse reicht dafür nicht.')
         self.money-=cost
+    def threat_map(self,underground):
+        towers=[t for t in self.towers if t['hp']>0 and t['ready']<=self.clock and (not t['expires'] or t['expires']>self.clock) and CATALOG[t['kind']]['layer']==('underground' if underground else 'surface')]
+        key=tuple((t['id'],t['level'],t['range'],t['damage']) for t in towers)
+        cached=self._risk_cache.get(underground)
+        if cached and cached[0]==key:return cached[1]
+        heat={}
+        for t in towers:
+            r=t['range'];strength=min(4,.5+t['damage']/25)
+            for x in range(max(0,int(t['x']-r)),min(24,int(t['x']+r)+2)):
+                for y in range(max(0,int(t['y']-r)),min(16,int(t['y']+r)+2)):
+                    d=math.hypot(x-t['x'],y-t['y'])
+                    if d<=r:heat[x,y]=heat.get((x,y),0)+strength*(1-d/(r+.5))
+        self._risk_cache[underground]=(key,heat);return heat
+    def plan_attack(self,kinds):
+        edges={name:[p for p in sorted(self.network) if p[axis]==value] for name,axis,value in [('Nord',1,0),('Süd',1,15),('West',0,0),('Ost',0,23)]}
+        approaches={'Nord':(12,6),'Süd':(12,10),'West':(9,8),'Ost':(15,8)};opposite={'Nord':'Süd','Süd':'Nord','West':'Ost','Ost':'West'}
+        choices=['patrol'] if self.wave==1 and not self.finale else ['split','probe'] if self.wave==2 and not self.finale else ['pincer','feint','breach','encircle']
+        previous=self.attack_plan.get('id');choices=[c for c in choices if c!=previous] or choices;pattern=random.choice(choices)
+        names={'patrol':('Wühlpatrouille','Einzelne Rekruten aus wechselnden Richtungen.'),'split':('Geteilte Kolonne','Mehrere kleine Gruppen kommen aus verschiedenen Richtungen.'),'probe':('Spähtrupps','Späher prüfen mehrere Zugänge zum Garten.'),'pincer':('Zangenangriff','Zwei Flanken greifen in abgestimmten Gruppen an.'),'feint':('Ablenkungsmanöver','Ein Spähtrupp bindet die Abwehr, der Haupttrupp kommt versetzt.'),'breach':('Tunnel-Durchbruch','Spezialisten öffnen den Weg für die folgende Kolonne.'),'encircle':('Rundum-Offensive','Mehrere Seiten greifen fast gleichzeitig an.')}
+        heat=self.threat_map(True);sides=list(edges);risk={side:sum(heat.get((p[0]+dx,p[1]+dy),0) for dx in range(-2,3) for dy in range(-2,3)) for side,p in approaches.items()}
+        primary=random.choices(sides,weights=[1/(1+risk[k]*.35) for k in sides])[0];secondary=opposite[primary];decoy=max(sides,key=lambda k:risk[k]);order=random.sample(sides,len(sides));bags={};used=set();queue=[]
+        self.attack_plan=dict(id=pattern,name=names[pattern][0],hint=names[pattern][1]);spacing=[2,1.5,1.15,.95,.8][min(4,self.wave-1)];group=max(2,len(self.players));bait=max(1,len(kinds)//4)
+        branches=[p for p in sorted(self.network) if 2<=p[0]<=21 and 2<=p[1]<=13 and p not in APPROACHES]
+        for i,kind in enumerate(kinds):
+            role='raider';offset=i*spacing;squad=i//group
+            if pattern in ('patrol','split','probe'):side=order[i%4];role='scout' if pattern=='probe' else 'raider'
+            elif pattern=='pincer':side=primary if i%2==0 else secondary;role='flanker';offset=squad*group*spacing+(i%group)*.24
+            elif pattern=='feint':
+                side=decoy if i<bait else primary if (i-bait)%3 else secondary;role='decoy' if i<bait else 'flanker';offset=i*.55 if i<bait else 4+(i-bait)*spacing
+                if i<bait and kind!='party':kind='scout'
+            elif pattern=='breach':
+                side=primary if i%4!=3 else secondary;role='breacher' if i%group==0 else 'raider';offset=squad*(group*spacing+1)+(0 if i%group==0 else 1.8+(i%group-1)*.35)
+                if role=='breacher' and kind!='party':kind='specialist'
+            else:side=order[i%4];role='flanker';offset=(i//4)*(4*spacing+1.5)+(i%4)*.12
+            if not bags.get(side):
+                fresh=[p for p in edges[side] if list(p) not in self.spawn_history[-16:]];bags[side]=random.sample(fresh or edges[side],len(fresh or edges[side]))
+            candidates=[p for p in bags[side] if p not in used];point=random.choice(candidates or bags[side]);bags[side].remove(point);used.add(point);self.spawn_history.append(list(point));self.spawn_history=self.spawn_history[-32:]
+            approach=approaches[side]
+            if self.wave>=3 and role=='flanker' and random.random()<.35:approach=random.choice(sorted(APPROACHES-{approach}))
+            waypoint=None
+            if self.wave>=3 and role=='flanker' and random.random()<.6:
+                direct=math.dist(point,approach);via=[p for p in branches if math.dist(p,point)>3 and math.dist(p,approach)>3 and math.dist(point,p)+math.dist(p,approach)<=direct*1.45+2]
+                if via:waypoint=random.choice(via)
+            queue.append(dict(at=self.clock+6+max(0,offset+(0 if i==0 else random.uniform(0,.15 if self.wave==1 else .35))),x=point[0]+.5,y=point[1]+.5,side=side,kind=kind,variant=self.specials[0]['id'] if kind=='party' else None,role=role,squad=squad,approach=list(approach),waypoint=list(waypoint) if waypoint else None,route_seed=random.randrange(1,10**9)))
+        return sorted(queue,key=lambda q:q['at'])
     def begin_wave(self):
         self.finale=self.wave>=self.total_waves
         if not self.finale:self.wave+=1
@@ -232,27 +277,30 @@ class Game:
         kinds=['column' if self.wave==1 else 'scout' if i%4==0 else 'specialist' if self.wave>=3 and i%4==2 else 'officer' if self.wave>=5 and i%7==0 else 'column' for i in range(total)]+['party']*returning
         # Mix returning party moles into the regular wave; the finale contains only returners.
         random.shuffle(kinds)
-        edges={'Nord':[(x,0) for x in range(24) if (x,0) in self.network],'Süd':[(x,15) for x in range(24) if (x,15) in self.network],'West':[(0,y) for y in range(16) if (0,y) in self.network],'Ost':[(23,y) for y in range(16) if (23,y) in self.network]}
-        for i,kind in enumerate(kinds):
-            side=random.choice(list(edges));x,y=random.choice(edges[side]);self.queue.append(dict(at=self.clock+6+i*([2,1.5,1.15,.95,.8][min(4,self.wave-1)]),x=x+.5,y=y+.5,side=side,kind=kind,variant=self.specials[0]['id'] if kind=='party' else None))
+        self.queue=self.plan_attack(kinds)
         self.log=('Nachspiel: die letzten Flaschendiebe kehren zurück!' if self.finale else 'General Quietsch: „Wühlkolonne, marsch!“ Angriff in sechs Sekunden.')
         if self.wave==1 and not self.finale:self.log='Rekrutenwelle: wenige langsame Wühler. Vibrationsgerät und oberirdische Fallen kombinieren. Sechs Sekunden Vorwarnzeit.'
         if returning:self.log+=' '+str(returning)+' betrunkene Rückkehrer: '+self.specials[0]['name']+'. Schlagfalle freigeschaltet!'
+        if self.wave>=2:self.log+=' Manöver: '+self.attack_plan['name']+'. '+self.attack_plan['hint']
         self.event('warning')
     def blocked(self):
         return {cell(c['x'],c['y']) for c in self.collapsed}|{(t['x'],t['y']) for t in self.towers if t['kind']=='wall' and t['ready']<=self.clock and t['hp']>0}
-    def route(self,start,underground=True,ignore=False,salt=0):
-        goals=APPROACHES if underground else {(12,8)};blocked=set() if ignore else self.blocked();allowed=self.network if underground else {(x,y) for x in range(24) for y in range(16)};goal=None
+    def route(self,start,underground=True,ignore=False,salt=0,destination=None,role='raider'):
+        goals=({tuple(destination)} if destination else APPROACHES) if underground else {(12,8)};corner_blocked=self.blocked();blocked=set() if ignore else corner_blocked;heat=self.threat_map(underground) if self.wave>=2 else {};allowed=self.network if underground else {(x,y) for x in range(24) for y in range(16)};goal=None
         frontier=[(0,start)];cost={start:0};prev={}
         while frontier:
             score,current=heapq.heappop(frontier)
             if current in goals:goal=current;break
             if score>cost[current]:continue
             x,y=current
-            for q in ((x+1,y),(x-1,y),(x,y+1),(x,y-1)):
+            for q in ((x+1,y),(x-1,y),(x,y+1),(x,y-1),(x+1,y+1),(x+1,y-1),(x-1,y+1),(x-1,y-1)):
                 if q not in allowed or (underground and q in blocked):continue
+                diagonal=q[0]!=x and q[1]!=y
+                if diagonal and underground and ((x,q[1]) in corner_blocked or (q[0],y) in corner_blocked):continue
                 terrain=biome_at(q[0]+.5,q[1]+.5)
-                weight=1/terrain['speed']+((q[0]*13+q[1]*7+salt*11)%17)*.045
+                noise=(((q[0]*73856093)^(q[1]*19349663)^(salt*83492791))&1023)/1024
+                sensitivity=.1 if role=='decoy' else .35 if role=='breacher' else .7
+                weight=(math.sqrt(2) if diagonal else 1)/terrain['speed']+noise*(.15 if self.wave==1 else .85)+heat.get(q,0)*sensitivity
                 value=score+weight
                 if value<cost.get(q,1e9):cost[q]=value;prev[q]=current;heapq.heappush(frontier,(value,q))
         if goal is None:return []
@@ -260,7 +308,7 @@ class Game:
         while path[-1]!=start:path.append(prev[path[-1]])
         return list(reversed(path))
     def emerge(self,e,forced=False):
-        e['layer']='surface';e['can_steal_at']=self.clock+(2 if self.wave==1 else 1.2);e['switch_at']=self.clock+(8 if self.wave==1 else 5 if forced else random.uniform(5.5,8));e['path']=[];self.event('emerge',e['x'],e['y'])
+        e['layer']='surface';e['can_steal_at']=self.clock+(2 if self.wave==1 else 1.2);e['switch_at']=self.clock+(8 if self.wave==1 else 5 if forced else random.uniform(5.5,8));e['path']=[];e['waypoint']=None;self.event('emerge',e['x'],e['y'])
         if e['hills']<2:
             b=biome_at(e['x'],e['y'])
             if self.make_hill(e['x'],e['y'],b['damage'],b['name']):e['hills']+=1
@@ -268,6 +316,7 @@ class Game:
         self.serial+=1;hp=(26 if self.wave==1 and q['kind']!='party' else {'scout':24,'column':36,'specialist':50,'officer':85,'party':65}[q['kind']]+self.wave*2)
         if q.get('variant')=='officer':hp*=1.6
         e=dict(id=self.serial,x=q['x'],y=q['y'],lane=min(len(self.players)-1,int(q['y']*len(self.players)/16)),kind=q['kind'],variant=q.get('variant'),sober=False,hp=hp,maxhp=hp,layer='underground',switch_at=self.clock+(3 if self.wave==1 else random.uniform(4.5,7)),stun=0,slow=0,reverse=0,hills=0,path=[],revision=-1,flash=0,credit=0,angle=0,travel=0,next_move=0)
+        e.update(role=q.get('role','raider'),squad=q.get('squad',0),approach=q.get('approach'),waypoint=q.get('waypoint'),route_seed=q.get('route_seed',e['id']),replan_at=self.clock+3)
         self.enemies.append(e);self.event('party' if e['kind']=='party' else 'spawn',e['x'],e['y'])
     def tick(self,dt):
         if self.paused:return
@@ -331,12 +380,18 @@ class Game:
             if e['reverse']>self.clock:
                 e['x']=max(.5,min(23.5,e['x']-math.cos(e['angle'])*dt*.8));e['y']=max(.5,min(15.5,e['y']-math.sin(e['angle'])*dt*.8));e['path']=[];continue
             underground=e['layer']=='underground'
+            if underground and e.get('waypoint') and math.hypot(e['x']-e['waypoint'][0]-.5,e['y']-e['waypoint'][1]-.5)<.15:e['waypoint']=None;e['path']=[]
+            centered=abs(e['x']-int(e['x'])-.5)<.1 and abs(e['y']-int(e['y'])-.5)<.1
+            if self.wave>=3 and centered and self.clock>=e.get('replan_at',0):e['path']=[]
             if e['revision']!=self.path_revision or not e['path']:
                 start=cell(e['x'],e['y'])
                 if underground and start not in self.network:
                     start=min(self.network,key=lambda q:math.hypot(q[0]+.5-e['x'],q[1]+.5-e['y']))
-                e['path']=self.route(start,underground,salt=e['id']);e['revision']=self.path_revision
-                if not e['path'] and underground:e['path']=self.route(start,True,ignore=True,salt=e['id'])
+                destination=e.get('waypoint') or e.get('approach');seed=e.get('route_seed',e['id']);role=e.get('role','raider')
+                e['path']=self.route(start,underground,ignore=underground and role=='breacher',salt=seed,destination=destination,role=role);e['revision']=self.path_revision;e['replan_at']=self.clock+random.uniform(3,5)
+                if not e['path'] and underground:
+                    e['waypoint']=None;e['path']=self.route(start,True,salt=seed,role=role)
+                    if not e['path']:e['path']=self.route(start,True,ignore=True,salt=seed,role=role)
                 if e['path'] and math.hypot(e['path'][0][0]+.5-e['x'],e['path'][0][1]+.5-e['y'])<.1:e['path'].pop(0)
             if not e['path']:continue
             tx,ty=e['path'][0];px,py=tx+.5,ty+.5
@@ -357,7 +412,7 @@ class Game:
             before=cell(e['x'],e['y'])
             step=min(distance,dt*speed);dx,dy=(px-e['x'])/distance,(py-e['y'])/distance;e['angle']=math.atan2(dy,dx);e['x']+=dx*step;e['y']+=dy*step;e['travel']+=step
             after=cell(e['x'],e['y'])
-            if underground and before!=after and before in self.network and after in self.network and abs(before[0]-after[0])+abs(before[1]-after[1])==1:
+            if underground and before!=after and before in self.network and after in self.network and max(abs(before[0]-after[0]),abs(before[1]-after[1]))==1:
                 a,b=sorted([before,after]);self.dug_edges.add((a[0],a[1],b[0],b[1]))
             if special=='zigzag' and not underground and self.clock>=e['next_move']:
                 e['x']=max(.5,min(23.5,e['x']+random.uniform(-.35,.35)));e['y']=max(.5,min(15.5,e['y']+random.uniform(-.35,.35)));e['path']=[];e['next_move']=self.clock+1.2

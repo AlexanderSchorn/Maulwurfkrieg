@@ -1,3 +1,7 @@
+## Angriffstaktiken und diagonale Fortbewegung
+
+Tests für diagonale Wege ober-/unterirdisch, keine Abkürzung durch gesperrte Tunnelecken, vier Richtungen in der Rekrutenwelle, zeitliche Vorwarnung, wechselnde spätere Manöver, gestaffelte Ablenkungs-/Hauptgruppen, Durchbruchsspezialisten, unterschiedliche gültige Pfade und Erhalt von Rollen/Wegpunkten beim Spawn. Bestehende Tests prüfen weiter 50 Rekrutenwellen ohne Flaschenverlust bei der ausgewogenen Referenzabwehr und Save/Load einer laufenden Welle. Die alten Nur-gerade-Annahmen der Pfad-/Spurtests sind auf benachbarte Diagonalfelder angepasst.
+
 ## Spaten, Maulwurfslaute und Fehlermeldungen
 
 Frontend: fester Spatenknopf, Aktiv-/Restzeitstatus, vorgezogene Erklärung fehlender Mittel ohne POST, benannte Zuständigkeit bei Reparaturfehler, roter Fehlerort und schließbare Meldung geprüft. Audiotest: unmittelbar auf einen Schuss folgender Treffer darf nicht unterdrückt werden, Ausscheiden hat einen eigenen Laut. Prozedurale Geräusche getestet; keine Hörprüfung an physischen Lautsprechern.

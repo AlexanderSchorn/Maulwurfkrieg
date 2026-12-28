@@ -300,7 +300,7 @@ function renderUI(){
   $('#advance').hidden=!host||!s.paused&&!['lobby','break'].includes(s.phase);$('#advance').disabled=!s.paused&&s.phase==='lobby'&&n<2;textIfChanged($('#advance'),s.paused?'Spielstand fortsetzen':s.phase==='lobby'?'Familienrunde starten':s.wave===(s.total_waves||5)?'Nachspiel starten':`Welle ${s.wave+1} starten`);
   $('#reset').hidden=!host||s.phase==='lobby';$('#leave').hidden=!me||s.phase!=='lobby';
   if(Date.now()>errorUntil)notice(s.log);
-  const banner=$('#special');banner.hidden=!s.specials.length;if(s.specials.length){const v=s.specials[0];banner.textContent='★ BETRUNKENE RÜCKKEHRER · '+v.name+' — '+v.hint;banner.title=banner.textContent;}
+  const banner=$('#special'),plan=s.phase==='wave'&&s.wave>=2?s.attack_plan:null;banner.hidden=!s.specials.length&&!plan;const messages=[];if(plan)messages.push('MANÖVER · '+plan.name+' — '+plan.hint);if(s.specials.length){const v=s.specials[0];messages.push('★ RÜCKKEHRER · '+v.name+' — '+v.hint);}if(messages.length){banner.textContent=messages.join(' · ');banner.title=banner.textContent;}
   $('#focus').disabled=!me;
   const below=s.towers.filter(t=>t.kind==='sound').length,above=s.towers.filter(t=>['gnome','net'].includes(t.kind)).length;$('#defense-check').textContent='Abwehrcheck: '+below+' unterirdisch · '+above+' oberirdisch'+(!below?' — Vibrationsgerät ergänzen.':!above?' — Selbstschuss- oder Zangenfallen ergänzen.':' — beide Ebenen abgedeckt.');$('#defense-check').classList.toggle('warning',!below||!above);
   const fight=!s.paused&&['break','wave'].includes(s.phase),active=me&&me.shovel_until>s.clock,canShovel=!s.paused&&s.phase==='wave'&&s.enemies.some(e=>e.layer==='surface'&&e.hp>0);
