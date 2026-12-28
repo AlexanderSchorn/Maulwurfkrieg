@@ -72,5 +72,16 @@ const event=(x,y)=>({clientX:x,clientY:y,pointerId:1,preventDefault(){},stopProp
   const accepted={...structuredClone(fixture.state),phase:'wave',wave:1,revision:101};releaseStart({ok:true,json:async()=>({state:accepted})});await first;await Promise.all(duplicates);
   assert.equal(run('state.wave'),1);assert.equal(run('state.phase'),'wave');assert(ids.advance.hidden,'Accepted start appears immediately');
   run('applyState(incoming)');assert.equal(run('state.phase'),'wave','An older poll cannot undo the accepted action');sandbox.fetch=originalFetch;
+  for(const [action,buttonId,inputId,label,phase]of [['invest','invest','investment','Investieren','break'],['waves','set-waves','wavecount','Übernehmen','lobby']]){
+    const before={...structuredClone(accepted),phase,revision:run('state.revision')+1};before.players[0].marks=20;sandbox.formState=before;run('applyState(formState)');ids[buttonId].textContent=label;ids[inputId].value='7';
+    let release,posts=0;sandbox.fetch=async(url,options)=>{if(options){posts++;return new Promise(resolve=>release=resolve);}return originalFetch(url,options);};
+    const request=run(action==="invest"?"act('invest',{amount:7})":"act('waves',{count:7})");
+    assert.equal(ids[buttonId].textContent,label,'Form button retains its label during request');assert(ids[inputId].disabled);assert(ids[buttonId].disabled);run('renderUI()');assert(ids[inputId].disabled);assert.equal(ids[buttonId].textContent,label);assert.equal(ids[inputId].value,'7');
+    const duplicate=run(action==="invest"?"act('invest',{amount:7})":"act('waves',{count:7})");assert.equal(posts,1);
+    release({ok:true,json:async()=>({state:{...before,total_waves:action==='waves'?7:8,revision:before.revision+1}})});await request;await duplicate;
+    assert.equal(ids[buttonId].textContent,label,'Form button label remains after success');assert(!ids[inputId].disabled);assert(!ids[buttonId].disabled);
+    const rejected=run(action==="invest"?"act('invest',{amount:7})":"act('waves',{count:7})");release({ok:false,json:async()=>({error:'Testfehler'})});await rejected;assert.equal(ids[buttonId].textContent,label,'Label also survives a failed request');assert(!ids[inputId].disabled);
+  }
+  sandbox.fetch=originalFetch;
   console.log('Offline frontend contracts passed: drawing calls, shared permissions, radial upgrades, corner layout, wall drag and fixed command dock. No browser visual test.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

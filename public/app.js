@@ -15,7 +15,7 @@ function notice(message,error=false){$('#notice').textContent=message;$('#notice
 const pendingActions=new Map();
 const actionButton={start:'advance',next:'advance',resume:'advance',pause:'save-pause',reset:'reset',invest:'invest',waves:'set-waves',buy_beer:'buy-beer',buy_shovel:'buy-shovel'};
 function textIfChanged(node,text){if(node.textContent!==text)node.textContent=text;}
-function showPending(){for(const entry of pendingActions.values())if(entry.button){entry.button.disabled=true;entry.button.setAttribute('aria-busy','true');textIfChanged(entry.button,entry.label);}}
+function showPending(){for(const entry of pendingActions.values())if(entry.button){entry.button.disabled=true;entry.button.setAttribute('aria-busy','true');if(entry.label!==null)textIfChanged(entry.button,entry.label);for(const field of entry.fields)field.node.disabled=true;}}
 function applyState(next){
   if(next.version!==7)throw Error('Bitte den neuen Server starten.');
   if(state&&next.server_instance===state.server_instance&&Number.isFinite(next.revision)&&next.revision<state.revision)return;
@@ -33,7 +33,7 @@ async function act(action,extra={}){
   if(window.gardenMaster)return null;
   const key=['start','next','resume'].includes(action)?'advance':action+((action==='build')?':'+extra.x+':'+extra.y:action==='upgrade'?':'+extra.id:'');
   if(pendingActions.has(key))return null;
-  const button=actionButton[action]?$('#'+actionButton[action]):null,entry={button,label:key==='advance'?'Wird gestartet …':'Wird ausgeführt …',disabled:button?.disabled};
+  const button=actionButton[action]?$('#'+actionButton[action]):null,entry={button,label:key==='advance'?'Wird gestartet …':['invest','waves'].includes(action)?null:'Wird ausgeführt …',originalText:button?.textContent,disabled:button?.disabled,fields:(action==='invest'?['investment']:action==='waves'?['wavecount']:[]).map(id=>({node:$('#'+id),disabled:$('#'+id).disabled}))};
   pendingActions.set(key,entry);showPending();
   try{
     const response=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,token,...extra})});
@@ -41,7 +41,7 @@ async function act(action,extra={}){
     if(data.state)applyState(data.state);else await poll();
     if(data.save_ok===false)notice('Aktion ausgeführt, aber Speichern fehlgeschlagen. Server bitte noch nicht beenden.',true);return data;
   }catch(error){notice(error.message,true);return null;}
-  finally{pendingActions.delete(key);if(button){button.disabled=!!entry.disabled;button.setAttribute('aria-busy','false');}if(state){renderUI();window.gardenPlayerUI?.update(state,me);}showPending();}
+  finally{pendingActions.delete(key);if(button){button.disabled=!!entry.disabled;button.setAttribute('aria-busy','false');textIfChanged(button,entry.originalText);}for(const field of entry.fields)field.node.disabled=!!field.disabled;if(state){renderUI();window.gardenPlayerUI?.update(state,me);}showPending();}
 }
 async function poll(){
   if(busy)return;busy=true;
@@ -262,7 +262,7 @@ function renderUI(){
   $('#phase').textContent=(s.paused?'PAUSIERT · ':'')+phaseText[s.phase];$('#phase').title=phaseText[s.phase];$('#health').textContent=s.health+' ♥';$('#money').textContent=s.money+' M$';$('#bottles').textContent=s.bottles+' / 20';$('#wave').textContent=s.finale?'NACHSPIEL':s.wave+' / '+(s.total_waves||5);$('#count').textContent=n+' / 8';
   $('#marks').textContent=me?me.marks+' / 50 Marken übrig · '+me.invested+' eingesetzt':'50 Einsatzmarken pro Person';$('#rate').textContent='1 Marke = '+s.factor+' Maulwurfdollars';
   $('#investment').max=me?.marks||0;$('#investment').disabled=s.paused||!me||!['break','wave'].includes(s.phase)||me.marks===0;$('#invest').disabled=$('#investment').disabled;
-  $('#wavesform').hidden=s.phase!=='lobby';$('#wavecount').disabled=!host||s.paused;$('#set-waves').hidden=!host;$('#set-waves').disabled=!host||s.paused;if(document.activeElement!==$('#wavecount'))$('#wavecount').value=s.total_waves||5;
+  $('#wavesform').hidden=s.phase!=='lobby';$('#wavecount').disabled=!host||s.paused;$('#set-waves').hidden=!host;$('#set-waves').disabled=!host||s.paused;if(document.activeElement!==$('#wavecount')&&!pendingActions.has('waves'))$('#wavecount').value=s.total_waves||5;
   $('#factorform').hidden=!host||s.phase!=='lobby';if(document.activeElement!==$('#factor'))$('#factor').value=s.factor;
   const areas=s.biomes.filter(b=>s.assignments[b.id]===me?.id).map(b=>b.name);$('#ownership').textContent=me?'Rasen: alle · Deine Beete: '+(areas.join(', ')||'keine, dafür Gemeinschaftsrasen'):'Rasen für alle · Beet-Zuteilung in der Lobby';
   $('#advance').hidden=!host||!s.paused&&!['lobby','break'].includes(s.phase);$('#advance').disabled=!s.paused&&s.phase==='lobby'&&n<2;textIfChanged($('#advance'),s.paused?'Spielstand fortsetzen':s.phase==='lobby'?'Familienrunde starten':s.wave===(s.total_waves||5)?'Nachspiel starten':`Welle ${s.wave+1} starten`);

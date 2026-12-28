@@ -2,7 +2,7 @@
 
 In der Lobby steht **Wellen (1–20)** direkt über dem Spielfeld. Der Gastgeber setzt die Anzahl mit „Übernehmen“, alle anderen sehen sie. Vorgabe sind fünf Wellen. Die gewählte Zahl bleibt beim Speichern und für die nächste Familienrunde erhalten. Nach Spielstart wird sie gesperrt. Die letzte gewählte Welle und das optionale einmalige Rückkehrer-Nachspiel bestimmen den Sieg. Ab der fünften Welle bleibt die Grundmenge pro Welle gedeckelt; Gegner-Ausdauer wächst mit der Wellennummer weiter.
 
-Aktionsknöpfe zeigen sofort „Wird gestartet …“ bzw. „Wird ausgeführt …“ und bleiben bis zur Antwort gesperrt. Dieselbe laufende Aktion wird nicht mehrfach gesendet. Die Antwort enthält den bestätigten öffentlichen Spielzustand; Zustandsrevisionen verhindern, dass eine ältere Poll-Antwort diesen zurücksetzt. Bestehende Beschriftungen der Aktionsknöpfe werden bei unverändertem Inhalt nicht mehr alle 180 ms ersetzt.
+Wellensteuerung und Käufe zeigen sofort eine laufende Anfrage an und bleiben bis zur Antwort gesperrt. Bei „Investieren“ und „Übernehmen“ der Wellenzahl bleiben Beschriftung und Zahlenwert unverändert; Knopf und Eingabe sind nur kurz gesperrt. Nach Erfolg oder Fehler werden die Bedienelemente wieder freigegeben. Dieselbe laufende Aktion wird nicht mehrfach gesendet. Die Antwort enthält den bestätigten öffentlichen Spielzustand; Zustandsrevisionen verhindern, dass eine ältere Poll-Antwort diesen zurücksetzt. Bestehende Beschriftungen der Aktionsknöpfe werden bei unverändertem Inhalt nicht mehr alle 180 ms ersetzt.
 
 Die Namen folgen der vom Nutzer gelieferten Reportage-Liste, bei unveränderten internen IDs und abstrakten Wirkungen:
 
