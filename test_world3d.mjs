@@ -27,6 +27,13 @@ for(const azimuth of [.57,.57-Math.PI/12,.57+Math.PI/12]){
   }
   const elevation=Math.atan2(world.camera.position.y,Math.hypot(world.camera.position.x,world.camera.position.z));assert(elevation>55*Math.PI/180,'Camera must stay above a 55° bird\'s-eye angle');
 }
+for(const [width,height]of [[948,526],[454,499],[1600,800]]){
+ world.width=width;world.height=height;world.azimuth=.25;world.updateCamera();
+ const corners=[[.5,.5],[23.5,.5],[.5,15.5],[23.5,15.5]].map(([x,y])=>world.projectPoint(x,y));
+ assert(corners.every(p=>p.x>0&&p.x<width&&p.y>0&&p.y<height),'All garden corners fit after resize');
+ const fill=Math.max((Math.max(...corners.map(p=>p.x))-Math.min(...corners.map(p=>p.x)))/width,(Math.max(...corners.map(p=>p.y))-Math.min(...corners.map(p=>p.y)))/height);assert(fill>.7,'Camera must use the available field');
+}
+world.width=1100;world.height=730;world.updateCamera();
 assert(world.camera.isPerspectiveCamera);
 const now=performance.now(),seen=new Map(state.events.map(e=>[e.id,now])),view={meId:state.players[0].id,hover:{x:1,y:8},radialTowerId:state.towers[0].id,selected:null,mode:'build',kind:'wall',wallStart:{x:1,y:1},wallEnd:{x:5,y:1},eventSeen:seen,tunnelView:true};
 world.board.update(state,view,world.camera,now/1000);

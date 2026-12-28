@@ -4,32 +4,49 @@ const canvas=$('#garden'),ctx=canvas.getContext('2d');
 const colors=['#e9bc72','#9bc4c9','#ccadd0','#bfc979','#e6a592','#97bba2','#b9b3dc','#d6c295'];
 const icons={sound:'◉',hair:'≋',wall:'▥',gnome:'♟',sprinkler:'✳',net:'⌗',foam:'☁',bell:'♬'};
 const layerNames={underground:'U · unterirdisch',surface:'O · oberirdisch',tunnel:'Tunnelnetz',special:'★ · Rückkehrer'};
-let state=null,me=null,token=localStorage.getItem('freyse-token'),kind='sound',mode='build',hover=null,selected=null,busy=false,errorUntil=0;
+let state=null,me=null,token=window.gardenMaster?null:localStorage.getItem('freyse-token'),kind='sound',mode='build',hover=null,selected=null,busy=false,errorUntil=0;
+let recoverKey='';
 let toolsKey='',selectionKey='',rosterKey='',helpKey='',assignmentKey='',radialKey='';
 let radialTowerId=null,wallStart=null,wallEnd=null,skipClick=0,lastClock=0,lastEventId=0;
+let hoverTowerId=null,hoverSince=0,fieldLayoutKey='';
 const eventSeen=new Map();let upgradeCandidate=null,contextKey='';
 
-function notice(message,error=false){$('#notice').textContent=message;$('#notice').style.color=error?'#a84730':'';if(error)errorUntil=Date.now()+4500;}
+function notice(message,error=false){$('#notice').textContent=message;$('#notice').title=message;$('#notice').style.color=error?'#a84730':'';if(error)errorUntil=Date.now()+4500;}
+const pendingActions=new Map();
+const actionButton={start:'advance',next:'advance',resume:'advance',pause:'save-pause',reset:'reset',invest:'invest',waves:'set-waves',buy_beer:'buy-beer',buy_shovel:'buy-shovel'};
+function textIfChanged(node,text){if(node.textContent!==text)node.textContent=text;}
+function showPending(){for(const entry of pendingActions.values())if(entry.button){entry.button.disabled=true;entry.button.setAttribute('aria-busy','true');textIfChanged(entry.button,entry.label);}}
+function applyState(next){
+  if(next.version!==7)throw Error('Bitte den neuen Server starten.');
+  if(state&&next.server_instance===state.server_instance&&Number.isFinite(next.revision)&&next.revision<state.revision)return;
+  state=next;me=window.gardenMaster?null:state.players.find(p=>p.id===localStorage.getItem('freyse-id'));
+  if(me?.reconnect_required)me=null;
+  $('#connection').textContent='● Im Garten verbunden';$('#connection').style.color='#477b43';
+  const newest=state.events.at(-1)?.id||0;
+  if(state.clock<lastClock||newest<lastEventId){eventSeen.clear();selected=null;radialTowerId=null;selectionKey='';radialKey='';}
+  lastClock=state.clock;lastEventId=newest;
+  const ids=new Set(state.events.map(e=>e.id));for(const id of eventSeen.keys())if(!ids.has(id))eventSeen.delete(id);
+  for(const event of state.events)if(!eventSeen.has(event.id))eventSeen.set(event.id,performance.now());
+  renderUI();window.gardenPlayerUI?.update(state,me);gardenAudio.update(state);renderRadial();window.gardenMaster?.update(state);
+}
 async function act(action,extra={}){
+  if(window.gardenMaster)return null;
+  const key=['start','next','resume'].includes(action)?'advance':action+((action==='build')?':'+extra.x+':'+extra.y:action==='upgrade'?':'+extra.id:'');
+  if(pendingActions.has(key))return null;
+  const button=actionButton[action]?$('#'+actionButton[action]):null,entry={button,label:key==='advance'?'Wird gestartet …':'Wird ausgeführt …',disabled:button?.disabled};
+  pendingActions.set(key,entry);showPending();
   try{
     const response=await fetch('/api/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,token,...extra})});
-    const data=await response.json();if(!response.ok)throw Error(data.error);return data;
+    const data=await response.json();if(!response.ok)throw Error(data.error);
+    if(data.state)applyState(data.state);else await poll();
+    if(data.save_ok===false)notice('Aktion ausgeführt, aber Speichern fehlgeschlagen. Server bitte noch nicht beenden.',true);return data;
   }catch(error){notice(error.message,true);return null;}
+  finally{pendingActions.delete(key);if(button){button.disabled=!!entry.disabled;button.setAttribute('aria-busy','false');}if(state){renderUI();window.gardenPlayerUI?.update(state,me);}showPending();}
 }
 async function poll(){
   if(busy)return;busy=true;
-  try{
-    const response=await fetch('/api/state');if(!response.ok)throw Error('Server nicht erreichbar');
-    state=await response.json();if(state.version!==6)throw Error('Bitte den neuen Server starten.');
-    me=state.players.find(p=>p.id===localStorage.getItem('freyse-id'));
-    $('#connection').textContent='● Im Garten verbunden';$('#connection').style.color='#477b43';
-    const newest=state.events.at(-1)?.id||0;
-    if(state.clock<lastClock||newest<lastEventId){eventSeen.clear();selected=null;radialTowerId=null;selectionKey='';radialKey='';}
-    lastClock=state.clock;lastEventId=newest;
-    const ids=new Set(state.events.map(e=>e.id));for(const id of eventSeen.keys())if(!ids.has(id))eventSeen.delete(id);
-    for(const event of state.events)if(!eventSeen.has(event.id))eventSeen.set(event.id,performance.now());
-    renderUI();gardenAudio.update(state);renderRadial();
-  }catch(error){$('#connection').textContent='● '+(error.message==='Bitte den neuen Server starten.'?error.message:'Verbindung unterbrochen');$('#connection').style.color='#b84e34';}
+  try{const response=await fetch('/api/state');if(!response.ok)throw Error('Server nicht erreichbar');applyState(await response.json());}
+  catch(error){window.gardenMaster?.offline();$('#connection').textContent='● '+(error.message==='Bitte den neuen Server starten.'?error.message:'Verbindung unterbrochen');$('#connection').style.color='#b84e34';}
   finally{busy=false;}
 }
 $('#joinform').onsubmit=async event=>{
@@ -37,8 +54,11 @@ $('#joinform').onsubmit=async event=>{
   if(joined){token=joined.token;localStorage.setItem('freyse-token',token);localStorage.setItem('freyse-id',joined.id);await poll();}
 };
 $('#investform').onsubmit=async event=>{event.preventDefault();await act('invest',{amount:Number($('#investment').value)});await poll();};
+$('#wavesform').onsubmit=async event=>{event.preventDefault();await act('waves',{count:Number($('#wavecount').value)});};
 $('#factorform').onsubmit=async event=>{event.preventDefault();await act('factor',{factor:Number($('#factor').value)});await poll();};
-$('#advance').onclick=()=>act(state.phase==='lobby'?'start':'next');
+$('#advance').onclick=()=>act(state.paused?'resume':state.phase==='lobby'?'start':'next');
+$('#save-pause').onclick=async()=>{await act('pause');await poll();};
+$('#recoverform').onsubmit=async event=>{event.preventDefault();const result=await act('recover',{id:$('#recover-player').value,code:$('#recover-code').value});if(result){token=result.token;localStorage.setItem('freyse-token',token);localStorage.setItem('freyse-id',result.id);$('#recover-code').value='';await poll();}};
 $('#reset').onclick=async()=>{if(confirm('Neue Runde für alle starten? Garten, Marken und Kasten werden zurückgesetzt.')){await act('reset');selected=null;radialTowerId=null;await poll();}};
 $('#leave').onclick=async()=>{if(await act('leave')){localStorage.removeItem('freyse-token');localStorage.removeItem('freyse-id');token=null;await poll();}};
 $('#audio').onclick=async()=>{try{const on=await gardenAudio.toggle();$('#audio').textContent=on?'♫ Ton an · stummschalten':'♫ Ton einschalten';$('#audio').setAttribute('aria-pressed',String(on));}catch(error){notice(error.message,true);}};
@@ -65,19 +85,32 @@ canvas.onmousemove=event=>{
   if(mode==='shovel'){if(window.gardenWorld?.ready&&!window.gardenWorld.disabled)hover.enemyId=window.gardenWorld.pickEnemy(hover.px,hover.py);$('#tooltip').hidden=true;return;}
   if(wallStart){wallEnd=wallEndpoint(wallStart,hover);return;}
   const tower=state?.towers.find(t=>t.x===hover.x&&t.y===hover.y);
-  if(tower){radialTowerId=tower.id;renderRadial();}
-  else if(radialTowerId&&!selected){const t=state.towers.find(t=>t.id===radialTowerId);if(!t||Math.hypot(t.x-hover.x,t.y-hover.y)>4){radialTowerId=null;renderRadial();}}
+  if(tower){if(hoverTowerId!==tower.id){hoverTowerId=tower.id;hoverSince=performance.now();if(!selected){radialTowerId=null;renderRadial();}}}
+  else {hoverTowerId=null;}
+  if(!tower&&radialTowerId&&!selected){const t=state.towers.find(t=>t.id===radialTowerId);if(!t||Math.hypot(t.x-hover.x,t.y-hover.y)>4){radialTowerId=null;renderRadial();}}
   renderTooltip();
 };
 canvas.parentElement.onmouseleave=()=>{if(!selected){radialTowerId=null;renderRadial();}};
 document.addEventListener('keydown',event=>{if(event.key==='Escape'){selected=null;radialTowerId=null;renderRadial();}});
+function maybeOpenHover(){
+  if(!hoverTowerId||!hover||state?.paused||wallStart||mode==='shovel'||performance.now()-hoverSince<500)return;
+  if(!state?.towers.some(t=>t.id===hoverTowerId&&t.x===hover.x&&t.y===hover.y)){hoverTowerId=null;return;}
+  if(radialTowerId!==hoverTowerId){radialTowerId=hoverTowerId;renderRadial();}
+}
+function layoutField(){
+  const view=canvas.parentElement,frame=view.parentElement;if(!frame?.getBoundingClientRect)return;
+  const rect=frame.getBoundingClientRect(),is3d=window.gardenWorld?.ready&&!window.gardenWorld.disabled,key=[rect.width,rect.height,!!is3d].join(':');
+  if(key===fieldLayoutKey)return;fieldLayoutKey=key;
+  const width=is3d?rect.width:Math.min(rect.width,rect.height*1.5),height=is3d?rect.height:width/1.5;
+  Object.assign(view.style,{width:width+'px',height:height+'px',left:(rect.width-width)/2+'px',top:(rect.height-height)/2+'px'});
+}
 function wallEndpoint(start,p){
   let dx=p.x-start.x,dy=p.y-start.y;
   if(Math.abs(dx)>=Math.abs(dy))dy=0;else dx=0;
   return {x:Math.max(0,Math.min(23,start.x+Math.sign(dx)*Math.min(4,Math.abs(dx)))),y:Math.max(0,Math.min(15,start.y+Math.sign(dy)*Math.min(4,Math.abs(dy))))};
 }
 canvas.onpointerdown=event=>{
-  if(mode!=='build'||kind!=='wall'||!me||!state||!['break','wave'].includes(state.phase))return;
+  if(mode!=='build'||kind!=='wall'||!me||!state||state.paused||!['break','wave'].includes(state.phase))return;
   const p=point(event);if(p.x<0||p.x>23||p.y<0||p.y>15)return;if(state.towers.some(t=>t.x===p.x&&t.y===p.y))return;
   wallStart={x:p.x,y:p.y};wallEnd={...wallStart};canvas.setPointerCapture(event.pointerId);radialTowerId=null;renderRadial();event.preventDefault();
 };
@@ -89,10 +122,11 @@ canvas.onpointerup=async event=>{
   await act('build',{kind:'wall',x:start.x,y:start.y,ex:end.x,ey:end.y});await poll();
 };
 canvas.onpointercancel=()=>{wallStart=null;wallEnd=null;};
-canvas.onmouseleave=()=>{hover=null;$('#tooltip').hidden=true;};
+canvas.onmouseleave=()=>{hoverTowerId=null;hover=null;$('#tooltip').hidden=true;};
 canvas.onclick=async event=>{
   if(performance.now()<skipClick){skipClick=0;return;}
   if(!me)return notice('Bitte zuerst der Familie beitreten.',true);
+  if(state?.paused)return notice('Spiel pausiert. Der Gastgeber setzt es fort.',true);
   const p=point(event);
   if(mode==='shovel'){
     const hit3d=window.gardenWorld?.ready&&!window.gardenWorld.disabled?window.gardenWorld.pickEnemy(p.px,p.py):null;
@@ -108,13 +142,13 @@ canvas.onclick=async event=>{
 };
 function addText(tag,text,className){const el=document.createElement(tag);el.textContent=text;if(className)el.className=className;return el;}
 function renderTools(){
-  const key=JSON.stringify([state.catalog,state.specials.length>0]);if(key===toolsKey)return;toolsKey=key;
+  const key=JSON.stringify([state.catalog,state.specials.length>0,state.paused]);if(key===toolsKey)return;toolsKey=key;
   const target=$('#buildtools');target.replaceChildren();
   for(const [id,c] of Object.entries(state.catalog)){
     const button=document.createElement('button');button.className='tool';button.dataset.kind=id;
     const icon=addText('span',icons[id]),body=document.createElement('div'),title=addText('b',c.name),price=addText('i',c.cost+(id==='wall'?' M$/Feld':' M$'));title.append(price);
     const subtitle=document.createElement('small'),layer=addText('span',layerNames[c.layer],'layer '+c.layer);subtitle.append(layer,document.createTextNode(c.desc));body.append(title,subtitle);button.append(icon,body);
-    button.disabled=id==='bell'&&!state.specials.length;
+    button.disabled=state.paused||id==='bell'&&!state.specials.length;
     button.onclick=()=>{kind=id;mode='build';selected=null;radialTowerId=null;renderRadial();selectionKey='';updateActive();renderSelection();};target.append(button);
   }
   updateActive();
@@ -135,15 +169,15 @@ function renderSelection(){
       const button=addText('button',option.name+' · '+option.cost+' M$');button.append(addText('small',option.detail));button.disabled=state.money<option.cost;
       button.onclick=()=>chooseUpgrade(tower.id,option.id);panel.append(button);
     }
-  }else if(mode==='shovel'){panel.append(addText('b','♧ Schaufelhieb'),addText('p','Gezielt auf einen oberirdischen Maulwurf klicken. Ein Hieb verjagt ihn. Höchstens ein Versuch pro Sekunde, acht Kampfsekunden pro Kauf. Auch ein Fehlschlag benötigt eine Sekunde.'));}
+  }else if(mode==='shovel'){panel.append(addText('b','♧ Spatenhieb'),addText('p','Gezielt auf einen oberirdischen Maulwurf klicken. Ein Hieb verjagt ihn. Höchstens ein Versuch pro Sekunde, acht Kampfsekunden pro Kauf. Auch ein Fehlschlag benötigt eine Sekunde.'));}
   else if(mode==='repair'){panel.append(addText('b','♧ Hügel reparieren · 15 M$'),addText('p','Auf einen Hügel im Gemeinschaftsrasen oder im eigenen Beet klicken. Der dokumentierte Gartenschaden wird rückgängig gemacht. Gestohlene Flaschen kommen nicht zurück.'));}
-  else if(mode==='collapse'){panel.append(addText('b','⌁ Tunnel einstürzen · 30 M$'),addText('p','Einen Tunnelknoten auf dem Gemeinschaftsrasen oder im eigenen Beet anklicken. Für 20 Sekunden gesperrt; Gegner suchen einen anderen Weg.'));}
+  else if(mode==='collapse'){panel.append(addText('b','⌁ Minibagger · Tunnel umgraben · 30 M$'),addText('p','Einen Tunnelknoten auf dem Gemeinschaftsrasen oder im eigenen Beet anklicken. Für 20 Sekunden gesperrt; Gegner suchen einen anderen Weg.'));}
   else{const c=state.catalog[kind];panel.append(addText('b',icons[kind]+' '+c.name+' · '+c.cost+' M$'),addText('p',c.desc),addText('p','Freies Feld anklicken. Mouseover öffnet den Upgrade-Ring direkt an der Anlage.'));
     if(kind==='wall')panel.append(addText('p','Ziehen statt einzeln setzen: bis zu fünf Felder, 25 M$ je Feld. Die Reihe muss einen Tunnel kreuzen. Nur unterirdische Wege werden gesperrt.'));
   }
 }
 function biomeAt(x,y){return state?.biomes.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h)||{id:'lawn',name:'Gemeinschaftsrasen'};}
-function canWork(x,y){if(!me)return false;const biome=biomeAt(x+.5,y+.5);return biome.id==='lawn'||state.assignments[biome.id]===me.id;}
+function canWork(x,y){if(!me||state?.paused)return false;const biome=biomeAt(x+.5,y+.5);return biome.id==='lawn'||state.assignments[biome.id]===me.id;}
 function onTerrace(x,y){const t=state.terrace;return x>=t.x&&x<t.x+t.w&&y>=t.y&&y<t.y+t.h;}
 function renderRadial(){
   renderUpgradeContext();
@@ -220,26 +254,31 @@ function renderTooltip(){
 }
 function renderUI(){
   const s=state,host=me?.id===s.host,n=s.players.length;$('#join').hidden=!!me;
-  const phaseText={lobby:'Die Familie versammelt sich',break:s.wave===5?'Nachspiel vorbereiten':s.wave?'Durchatmen & Garten pflegen':'Die erste Bauphase',wave:s.finale?'Nachspiel: die letzten Bierdiebe':s.wave===1?'Rekrutenrunde · Verteidigung erproben':'Unter dem Garten wird marschiert',won:'Garten und Bier gerettet!',lost:s.bottles===0?'Der Kasten ist leer!':'Der Garten ist umgegraben!'};
-  $('#phase').textContent=phaseText[s.phase];$('#health').textContent=s.health+' ♥';$('#money').textContent=s.money+' M$';$('#bottles').textContent=s.bottles+' / 20';$('#wave').textContent=s.finale?'NACHSPIEL':s.wave+' / 5';$('#count').textContent=n+' / 8';
+  const recovery=s.players.filter(p=>p.reconnect_required),recoveryKey=JSON.stringify(recovery.map(p=>[p.id,p.name]));
+  $('#recoverform').hidden=!!me||!recovery.length;$('#joinform').hidden=!!recovery.length||s.phase!=='lobby';
+  if(recoveryKey!==recoverKey){recoverKey=recoveryKey;const select=$('#recover-player');select.replaceChildren();for(const p of recovery){const option=addText('option',p.name+' · '+p.role);option.value=p.id;option.selected=p.id===localStorage.getItem('freyse-id');select.append(option);}}
+  $('#pause-banner').hidden=!s.paused;$('#save-pause').hidden=!host||s.paused;$('#save-status').textContent=s.save_status?.error?'Speichern fehlgeschlagen':s.save_status?.last_saved?'Automatisch gespeichert · '+new Date(s.save_status.last_saved*1000).toLocaleTimeString('de-DE'):'Autosave nach Serveraktualisierung verfügbar';
+  const phaseText={lobby:'Die Familie versammelt sich',break:s.wave===(s.total_waves||5)?'Nachspiel vorbereiten':s.wave?'Durchatmen & Garten pflegen':'Die erste Bauphase',wave:s.finale?'Nachspiel: die letzten Bierdiebe':s.wave===1?'Rekrutenrunde · Verteidigung erproben':'Unter dem Garten wird marschiert',won:'Garten und Bier gerettet!',lost:s.bottles===0?'Der Kasten ist leer!':'Der Garten ist umgegraben!'};
+  $('#phase').textContent=(s.paused?'PAUSIERT · ':'')+phaseText[s.phase];$('#phase').title=phaseText[s.phase];$('#health').textContent=s.health+' ♥';$('#money').textContent=s.money+' M$';$('#bottles').textContent=s.bottles+' / 20';$('#wave').textContent=s.finale?'NACHSPIEL':s.wave+' / '+(s.total_waves||5);$('#count').textContent=n+' / 8';
   $('#marks').textContent=me?me.marks+' / 50 Marken übrig · '+me.invested+' eingesetzt':'50 Einsatzmarken pro Person';$('#rate').textContent='1 Marke = '+s.factor+' Maulwurfdollars';
-  $('#investment').max=me?.marks||0;$('#investment').disabled=!me||!['break','wave'].includes(s.phase)||me.marks===0;$('#invest').disabled=$('#investment').disabled;
+  $('#investment').max=me?.marks||0;$('#investment').disabled=s.paused||!me||!['break','wave'].includes(s.phase)||me.marks===0;$('#invest').disabled=$('#investment').disabled;
+  $('#wavesform').hidden=s.phase!=='lobby';$('#wavecount').disabled=!host||s.paused;$('#set-waves').hidden=!host;$('#set-waves').disabled=!host||s.paused;if(document.activeElement!==$('#wavecount'))$('#wavecount').value=s.total_waves||5;
   $('#factorform').hidden=!host||s.phase!=='lobby';if(document.activeElement!==$('#factor'))$('#factor').value=s.factor;
   const areas=s.biomes.filter(b=>s.assignments[b.id]===me?.id).map(b=>b.name);$('#ownership').textContent=me?'Rasen: alle · Deine Beete: '+(areas.join(', ')||'keine, dafür Gemeinschaftsrasen'):'Rasen für alle · Beet-Zuteilung in der Lobby';
-  $('#advance').hidden=!host||!['lobby','break'].includes(s.phase);$('#advance').disabled=s.phase==='lobby'&&n<2;$('#advance').textContent=s.phase==='lobby'?'Familienrunde starten':s.wave===5?'Nachspiel freigeben ⚑':`Welle ${s.wave+1} freigeben ⚑`;
+  $('#advance').hidden=!host||!s.paused&&!['lobby','break'].includes(s.phase);$('#advance').disabled=!s.paused&&s.phase==='lobby'&&n<2;textIfChanged($('#advance'),s.paused?'Spielstand fortsetzen':s.phase==='lobby'?'Familienrunde starten':s.wave===(s.total_waves||5)?'Nachspiel starten':`Welle ${s.wave+1} starten`);
   $('#reset').hidden=!host||s.phase==='lobby';$('#leave').hidden=!me||s.phase!=='lobby';
   if(Date.now()>errorUntil)notice(s.log);
-  const banner=$('#special');banner.hidden=!s.specials.length;if(s.specials.length){const v=s.specials[0];banner.textContent='★ BETRUNKENE RÜCKKEHRER · '+v.name+' — '+v.hint;}
+  const banner=$('#special');banner.hidden=!s.specials.length;if(s.specials.length){const v=s.specials[0];banner.textContent='★ BETRUNKENE RÜCKKEHRER · '+v.name+' — '+v.hint;banner.title=banner.textContent;}
   $('#focus').disabled=!me;
-  const below=s.towers.filter(t=>t.kind==='sound').length,above=s.towers.filter(t=>['gnome','net'].includes(t.kind)).length;$('#defense-check').textContent='Abwehrcheck: '+below+' unterirdisch · '+above+' oberirdisch'+(!below?' — Sonar ergänzen.':!above?' — Zwerge oder Netze ergänzen.':' — beide Ebenen abgedeckt.');$('#defense-check').classList.toggle('warning',!below||!above);
-  const fight=['break','wave'].includes(s.phase),active=me&&me.shovel_until>s.clock,canShovel=s.phase==='wave'&&s.enemies.some(e=>e.layer==='surface'&&e.hp>0);
+  const below=s.towers.filter(t=>t.kind==='sound').length,above=s.towers.filter(t=>['gnome','net'].includes(t.kind)).length;$('#defense-check').textContent='Abwehrcheck: '+below+' unterirdisch · '+above+' oberirdisch'+(!below?' — Vibrationsgerät ergänzen.':!above?' — Selbstschuss- oder Zangenfallen ergänzen.':' — beide Ebenen abgedeckt.');$('#defense-check').classList.toggle('warning',!below||!above);
+  const fight=!s.paused&&['break','wave'].includes(s.phase),active=me&&me.shovel_until>s.clock,canShovel=!s.paused&&s.phase==='wave'&&s.enemies.some(e=>e.layer==='surface'&&e.hp>0);
   $('#buy-beer').disabled=!me||!fight||s.bottles>=20||s.money<150;
-  $('#buy-shovel').disabled=!me||(!active&&(!canShovel||s.money<50));$('#buy-shovel').classList.toggle('shovel-active',!!active);$('#buy-shovel').textContent=active?'♧ Schaufel wählen · aktiv':'♧ Schaufel kaufen · 50 M$';
+  $('#buy-shovel').disabled=!me||(!active&&(!canShovel||s.money<50));$('#buy-shovel').classList.toggle('shovel-active',!!active);textIfChanged($('#buy-shovel'),active?'♧ Spaten wählen · aktiv':'♧ Spaten kaufen · 50 M$');
   $('#shovel-status').textContent=active?Math.max(0,me.shovel_until-s.clock).toFixed(1)+' s übrig · '+(me.shovel_next>s.clock?'nächster Hieb in '+Math.ceil(me.shovel_next-s.clock)+' s':'Hieb bereit'):'8 Kampfsekunden · maximal ein Hieb pro Sekunde';
   if(mode==='shovel'&&!active){mode='build';selectionKey='';}
   canvas.style.cursor=mode==='shovel'&&me?.shovel_next>s.clock?'not-allowed':'crosshair';
 
-  $('#dockstatus').textContent=host?(s.phase==='wave'?'Welle läuft · '+s.enemies.length+' Maulwürfe im Garten':s.phase==='break'?'Bereit zum Planen · Verbrauchsmittel pausieren':'Du steuerst die Familienrunde'):'Die Wellen steuert der Gastgeber.';
+  $('#dockstatus').textContent=s.paused?'Spielstand pausiert · '+(host?'Mit Fortsetzen geht es weiter.':'Der Gastgeber setzt die Runde fort.'):host?(s.phase==='wave'?'Welle läuft · '+s.enemies.length+' Maulwürfe im Garten':s.phase==='break'?'Bereit zum Planen · Verbrauchsmittel pausieren':'Du steuerst die Familienrunde'):'Die Wellen steuert der Gastgeber.';
   renderTools();renderSelection();renderAssignments();
   const rkey=JSON.stringify([s.players,me?.id,s.phase]);
   if(rkey!==rosterKey){
@@ -248,8 +287,9 @@ function renderUI(){
       const award=['won','lost'].includes(s.phase)?(p.repaired?'♧ Rasenretter':p.assists?'🤝 Nachbarschaftsheld':p.marks>=20?'🐷 Sparfuchs':'♟ Gartenarchitekt'):'🔧 '+p.built+' gebaut';
       const badge=addText('span',award+' · '+p.kills+' abgewehrt · '+p.repaired+' repariert','badge');row.append(avatar,info,badge);roster.append(row);});
   }
-  const hkey=JSON.stringify([me?.id,Math.max(0,Math.ceil((me?.help_at||0)-s.clock)),s.phase,s.players.length]);
-  if(hkey!==helpKey){helpKey=hkey;const help=$('#help');help.replaceChildren();if(me&&['break','wave'].includes(s.phase)){const i=s.players.indexOf(me);s.players.map((_,j)=>j).filter(j=>j!==i).forEach(j=>{const cd=Math.ceil(me.help_at-s.clock),b=addText('button',cd>0?'Nachbarschaftshilfe in '+cd+' s':'☞ '+s.players[j].role+' unterstützen');b.disabled=cd>0;b.onclick=()=>act('help',{lane:j});help.append(b);});}}
+  showPending();
+  const hkey=JSON.stringify([me?.id,Math.max(0,Math.ceil((me?.help_at||0)-s.clock)),s.phase,s.players.length,s.paused]);
+  if(hkey!==helpKey){helpKey=hkey;const help=$('#help');help.replaceChildren();if(me&&['break','wave'].includes(s.phase)){const i=s.players.indexOf(me);s.players.map((_,j)=>j).filter(j=>j!==i).forEach(j=>{const cd=Math.ceil(me.help_at-s.clock),b=addText('button',cd>0?'Nachbarschaftshilfe in '+cd+' s':'☞ '+s.players[j].role+' unterstützen');b.disabled=s.paused||cd>0;b.onclick=()=>act('help',{lane:j});help.append(b);});}}
 }
 
 // Canvas illustration uses deterministic patterns: the garden looks the same to every client.
@@ -278,8 +318,7 @@ function drawTerrain(){
       for(let j=0;j<6;j++){const px=x+60+(j%3)*95,py=y+50+Math.floor(j/3)*95;ellipse(px+5,py+14,36,16,'#51673f25');ctx.fillStyle='#8d7353';ctx.fillRect(px-4,py,8,25);ellipse(px,py-6,30,25,'#6d8c51');ellipse(px-8,py-15,19,17,'#91ac67');for(let k=0;k<4;k++)ellipse(px-18+k*10,py-2+(k%2)*9,4,4,'#d9a369');}
     }
     ctx.font='bold 11px system-ui';const owner=state.players.find(p=>p.id===state.assignments[b.id]);const color=colors[Math.max(0,state.players.indexOf(owner))];ctx.strokeStyle=color;ctx.lineWidth=3;ctx.strokeRect(x-3,y-3,w+6,h+6);ctx.lineWidth=1;
-    const label=b.name.toUpperCase()+' · '+(b.damage)+' ♥ · '+(owner?.role||'ZU TEILEN');const tw=ctx.measureText(label).width;
-    roundRect(x+8,y+h-25,tw+16,19,5,'#fff4d6cf');ctx.fillStyle='#536247';ctx.fillText(label,x+16,y+h-12);
+
   }
   // A low fence frames the scene without hiding the entry points.
   ctx.strokeStyle='#ded5a2';ctx.lineWidth=5;ctx.strokeRect(7,7,1186,786);ctx.lineWidth=1;
@@ -298,13 +337,13 @@ function drawTunnels(){
   for(const c of state.collapsed){const x=(c.x+.5)*50,y=(c.y+.5)*50;ellipse(x,y,21,15,'#665949');ctx.strokeStyle='#ceb98d';ctx.lineWidth=4;ctx.beginPath();ctx.moveTo(x-10,y-8);ctx.lineTo(x+10,y+8);ctx.moveTo(x+10,y-8);ctx.lineTo(x-10,y+8);ctx.stroke();ctx.lineWidth=1;}
 }
 function drawOwners(){
-  roundRect(25,24,225,25,7,'#f6f2d8dd');ctx.fillStyle='#506d43';ctx.font='bold 11px system-ui';ctx.fillText('GEMEINSCHAFTSRASEN · FÜR ALLE',36,41);
+
 }
 function drawTerrace(){
   if(!state)return;const t=state.terrace,x=t.x*50,y=t.y*50,w=t.w*50,h=t.h*50;
   roundRect(x-8,y-8,w+16,h+16,12,'#827f6d');roundRect(x-3,y-3,w+6,h+6,8,'#d8d1b8');
   for(let row=0;row<t.h;row++)for(let col=0;col<t.w;col++){roundRect(x+col*50+2,y+row*50+2,46,46,3,(row+col)%2?'#c4beaa':'#d2cbb4');ctx.strokeStyle='#b2ac99';ctx.beginPath();ctx.moveTo(x+col*50+7,y+row*50+38);ctx.lineTo(x+col*50+35,y+row*50+38);ctx.stroke();}
-  ctx.font='bold 10px system-ui';roundRect(x+10,y-27,w-20,18,5,'#eee8d1');ctx.fillStyle='#696f58';ctx.textAlign='center';ctx.fillText('TERRASSE · NUR OBERIRDISCH ERREICHBAR',x+w/2,y-14);ctx.textAlign='left';
+
 }
 function drawHill(h){
   const x=h.x*50,y=h.y*50;ellipse(x+4,y+15,32,12,'#36503124');
@@ -320,8 +359,8 @@ function drawCrate(){
     if(i<state.bottles){roundRect(px-6,py-10,12,21,3,'#547044');ctx.fillStyle='#375434';ctx.fillRect(px-3,py-16,6,8);ctx.fillStyle='#dfbb60';ctx.fillRect(px-4,py-17,8,3);ctx.fillStyle='#eddb9d';ctx.fillRect(px-5,py,10,6);ctx.fillStyle='#9aba70';ctx.fillRect(px-4,py-8,2,8);}
     else{ctx.strokeStyle='#a69562';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(px,py+1,8,9,0,0,7);ctx.stroke();ctx.lineWidth=1;}
   }
-  ctx.fillStyle='#b9813e';ctx.fillRect(-78,35,156,23);ctx.fillRect(-81,-50,8,108);ctx.fillRect(73,-50,8,108);ctx.fillStyle='#f5df9d';ctx.textAlign='center';ctx.font='bold 13px system-ui';ctx.fillText('FREYSE · FEIERABENDBIER',0,51);
-  roundRect(-57,62,114,23,7,state.bottles<6?'#a85b42':'#f4edcf');ctx.fillStyle=state.bottles<6?'#fff6df':'#35513b';ctx.font='bold 13px system-ui';ctx.fillText(state.bottles+' / 20 FLASCHEN',0,78);ctx.textAlign='left';ctx.restore();
+  ctx.fillStyle='#b9813e';ctx.fillRect(-78,35,156,23);ctx.fillRect(-81,-50,8,108);ctx.fillRect(73,-50,8,108);ctx.fillStyle='#f5df9d';ctx.textAlign='center';ctx.font='bold 13px system-ui';
+  ctx.textAlign='left';ctx.restore();
 }
 function drawTower(t){
   const x=(t.x+.5)*50,y=(t.y+.5)*50;ctx.save();ctx.translate(x,y);ctx.globalAlpha=t.ready>state.clock?.45:1;ellipse(3,16,22,8,'#3d553b28');
@@ -421,7 +460,7 @@ function drawHover(){
   if(range){ctx.strokeStyle='#fffbe4';ctx.fillStyle='#fff6d20b';ctx.setLineDash([5,5]);ctx.beginPath();ctx.arc((hover.x+.5)*50,(hover.y+.5)*50,range*50,0,Math.PI*2);ctx.fill();ctx.stroke();ctx.setLineDash([]);}
 }
 function draw(){
-  requestAnimationFrame(draw);ctx.clearRect(0,0,1200,800);
+  requestAnimationFrame(draw);layoutField();maybeOpenHover();ctx.clearRect(0,0,1200,800);
   if(window.gardenWorld?.ready&&!window.gardenWorld.disabled&&state){
     window.gardenWorld.draw(state,{hover,selected,radialTowerId,kind,mode,wallStart,wallEnd,previewChoice:upgradeCandidate,eventSeen,meId:me?.id,tunnelView:$('#tunnelview').checked});return;
   }
@@ -431,7 +470,7 @@ function draw(){
   drawCrate();for(const t of state.towers)drawTower(t);
   for(const e of [...state.enemies].sort((a,b)=>a.y-b.y))drawEnemy(e);
   drawEffects();drawWarnings();drawHover();
-  if(['lobby','won','lost'].includes(state.phase)){
+  if(['won','lost'].includes(state.phase)){
     roundRect(280,290,640,155,15,'#213e33e5');ctx.textAlign='center';ctx.fillStyle='#f7edce';ctx.font='bold 31px Georgia';
     ctx.fillText(state.phase==='lobby'?'Die FREYSE-Gartenwache':state.phase==='won'?'Garten und Bier gerettet!':state.bottles===0?'Der Kasten ist leer!':'Der Rasen braucht Urlaub.',600,351);
     ctx.font='13px system-ui';ctx.fillText(state.phase==='lobby'?'Tunnel, Rosen, Marschmusik. Gemeinsam den Untergrund aufmischen.':'Neue Runde? Der Gastgeber kann das Manöver neu starten.',600,387);ctx.textAlign='left';

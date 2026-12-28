@@ -46,6 +46,7 @@ const event=(x,y)=>({clientX:x,clientY:y,pointerId:1,preventDefault(){},stopProp
   run('draw()');assert(drawCalls>1000);
   const tower=fixture.state.towers.find(t=>t.kind==='sound');
   canvas.onmousemove(event((tower.x+.5)/24*1000,(tower.y+.5)/16*666));
+  now+=499;run('maybeOpenHover()');assert(ids.radial.hidden,'Hover must wait 500ms');now+=1;run('maybeOpenHover()');
   let options=ids.radial.children.filter(n=>n.className==='radial-option');assert.equal(options.length,2);assert.match(options[0].textContent,/30 M\$/);assert.match(options[0].attrs['aria-label'],/Trefferschaden/);
   await options[0].onclick(event(0,0));assert(!requests.some(r=>r.action==='upgrade'),'Preview must not purchase');const confirmUpgrade=ids['upgrade-context'].children.find(n=>n.className==='upgrade-confirm');assert(confirmUpgrade&&!confirmUpgrade.disabled);assert.match(ids['upgrade-context'].textContent,/13 → 22/);await confirmUpgrade.onclick();assert(requests.some(r=>r.action==='upgrade'&&r.choice==='power'&&r.id===tower.id));
   for(const [x,y] of [[0,0],[23,0],[0,15],[23,15],[12,1]]){
@@ -63,5 +64,13 @@ const event=(x,y)=>({clientX:x,clientY:y,pointerId:1,preventDefault(){},stopProp
   now+=2000;run('draw()'); // Transient events age on local time even during planning.
   assert.match(html,/<nav class="command-dock"[\s\S]*id="advance"[\s\S]*id="reset"/);
   assert.match(fs.readFileSync(__dirname+'/public/style.css','utf8'),/\.command-dock\{position:fixed/);
+  const originalFetch=sandbox.fetch;let releaseStart,starts=0;
+  fixture.state.phase='break';fixture.state.paused=false;fixture.state.wave=0;fixture.state.total_waves=8;fixture.state.revision=100;fixture.state.server_instance='buttons';sandbox.incoming=structuredClone(fixture.state);run('applyState(incoming)');
+  sandbox.fetch=async(url,options)=>{if(options){starts++;return new Promise(resolve=>{releaseStart=resolve;});}return originalFetch(url,options);};
+  const first=ids.advance.onclick();const duplicates=Array.from({length:4},()=>ids.advance.onclick());
+  assert.equal(starts,1,'Five clicks issue one wave request');assert.equal(ids.advance.attrs['aria-busy'],'true');assert(ids.advance.disabled);run('renderUI()');assert(ids.advance.disabled,'Poll must not re-enable a pending control');
+  const accepted={...structuredClone(fixture.state),phase:'wave',wave:1,revision:101};releaseStart({ok:true,json:async()=>({state:accepted})});await first;await Promise.all(duplicates);
+  assert.equal(run('state.wave'),1);assert.equal(run('state.phase'),'wave');assert(ids.advance.hidden,'Accepted start appears immediately');
+  run('applyState(incoming)');assert.equal(run('state.phase'),'wave','An older poll cannot undo the accepted action');sandbox.fetch=originalFetch;
   console.log('Offline frontend contracts passed: drawing calls, shared permissions, radial upgrades, corner layout, wall drag and fixed command dock. No browser visual test.');
 })().catch(error=>{console.error(error);process.exitCode=1;});

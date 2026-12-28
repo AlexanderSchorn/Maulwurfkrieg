@@ -1,3 +1,97 @@
+## Einstellbare Wellen, direkte Aktionsrückmeldung und neue Namen
+
+In der Lobby steht **Wellen (1–20)** direkt über dem Spielfeld. Der Gastgeber setzt die Anzahl mit „Übernehmen“, alle anderen sehen sie. Vorgabe sind fünf Wellen. Die gewählte Zahl bleibt beim Speichern und für die nächste Familienrunde erhalten. Nach Spielstart wird sie gesperrt. Die letzte gewählte Welle und das optionale einmalige Rückkehrer-Nachspiel bestimmen den Sieg. Ab der fünften Welle bleibt die Grundmenge pro Welle gedeckelt; Gegner-Ausdauer wächst mit der Wellennummer weiter.
+
+Aktionsknöpfe zeigen sofort „Wird gestartet …“ bzw. „Wird ausgeführt …“ und bleiben bis zur Antwort gesperrt. Dieselbe laufende Aktion wird nicht mehrfach gesendet. Die Antwort enthält den bestätigten öffentlichen Spielzustand; Zustandsrevisionen verhindern, dass eine ältere Poll-Antwort diesen zurücksetzt. Bestehende Beschriftungen der Aktionsknöpfe werden bei unverändertem Inhalt nicht mehr alle 180 ms ersetzt.
+
+Die Namen folgen der vom Nutzer gelieferten Reportage-Liste, bei unveränderten internen IDs und abstrakten Wirkungen:
+
+| Bisher | Jetzt |
+| --- | --- |
+| Tiefensonar | Vibrationsgerät |
+| Pferdehaar | Pferdehaare |
+| Konfetti-Zwerg | Selbstschussfalle (Wühlmausschussgerät) |
+| Schnappnetz | Zangenfalle |
+| Konfettiklingel | Schlagfalle – Spezialabwehr |
+| Rasensprenger | Störgerät |
+| Quieknebel | Vergrämungsmittel |
+| Schaufel | Spaten |
+| Tunnel einstürzen | Minibagger – Tunnel umgraben |
+
+Geotextil bleibt als zusätzliche vorhandene Abwehr bestehen. Diese Änderung ergänzt keine realen Bedien- oder Bauanleitungen. Die Modelle und die bisherigen Spielwirkungen werden nicht vollständig durch realistische Geräte ersetzt.
+
+Aktivierung: Ein Serverneustart ist erforderlich. Laufende Sitzungen werden entsprechend der Nutzeranweisung erst nach ausdrücklicher Zustimmung neu gestartet.
+
+## Spielstand sichern und nach Neustart fortsetzen
+
+Der Server speichert nach jeder erfolgreichen Spieleraktion und während des Betriebs alle zwei Sekunden atomar nach `data/game-state.json`. Bei regulärem Beenden mit Ctrl+C oder SIGTERM wird zusätzlich gespeichert. `data/game-state.json.bak` enthält den vorherigen Stand. Bei hartem Absturz kann bis zu etwa zwei Sekunden Simulationsfortschritt fehlen.
+
+Der Gastgeber kann mit **„Speichern & pausieren“** die Runde einfrieren. Erst bei erfolgreicher Speicheranzeige den Server beenden. Nach dem nächsten Start lädt der Server den Stand automatisch **pausiert**; der Gastgeber wählt **„Spielstand fortsetzen“**. Während der Auszeit vergehen keine Kampfsekunden: Gegner, Wellenwarteschlange, Waffenlaufzeiten, Spaten und Abklingzeiten bleiben erhalten. Spielernamen, Browser-Anmeldungen, Spielwährung, Flaschen, Hügel, Bauten, Tunnelspuren und der Zufallszustand werden gespeichert. Die bisherigen Browserprofile können weiter benutzt werden.
+
+Speicherfehler werden angezeigt. Ein beschädigter Hauptstand wird aus der Sicherung geladen; die beschädigte Datei bleibt als `.damaged` erhalten. Sind beide Stände unbrauchbar, bricht der Serverstart ab, statt die Dateien mit einer leeren Runde zu überschreiben. Die lokalen Dateien enthalten auch Spieler-Anmeldungen und sind deshalb nur für den Benutzer lesbar sowie aus Git ausgeschlossen.
+
+Die Übernahme älterer Server ohne vollständigen Export ist nur in Lobby / erster Bauphase möglich (`migrate_planning_save.py`). Laufende oder spätere Wellen werden ausdrücklich abgelehnt. Nach erfolgreicher Übernahme werden einmalige Wiederaufnahme-Codes im data-Ordner bereitgestellt. Dieses Werkzeug beendet keinen Server. Laufende Sitzungen werden nur nach ausdrücklicher Rücksprache neu gestartet.
+
+**Hinweis zum bisherigen Alt-Spielstand:** Seine Übernahme wurde abgelehnt; der Altprozess wurde dennoch beendet. Dieser Stand konnte nicht wiederhergestellt werden. Die neue Speicherfunktion sichert erst die danach laufenden Runden.
+
+## Gartenansicht und Hover-Menü
+
+Die 3D-Kamera passt ihren Abstand an die tatsächlichen Gartenränder und das Fenster an. Die 2D-Karte wird proportional im Verhältnis 3:2 eingepasst. Es gibt keine gestreckte Karte mehr. Doppelte Beschriftungen im Garten sind entfernt; Kasse, Welle und Flaschen bleiben in der Statusleiste. Das Kontextmenü öffnet beim kontinuierlichen Überfahren derselben Waffe erst nach 500 ms; ein bewusster Klick öffnet es direkt.
+
+## Musikphasen & synchronisierte Wiedergabe
+
+- **Lobby:** humorvoller Gartenmarsch.
+- **Bauen:** ruhigere, melodische Planungsmusik.
+- **Spiel:** drei orchestrale Intensitätsstufen. Wellen 1–2 beginnen leicht, 3–4 bedrohlicher, Welle 5 auf höchster Stufe. Spezialisten steigern mindestens auf mittel; Offiziere, Rückkehrer und das Nachspiel auf hoch. Große gleichzeitig aktive Gegnergruppen erhöhen die Stufe ebenfalls. Innerhalb derselben Welle fällt die erreichte Intensität nicht zurück. Zwischen den Wellen kehrt die Baumusik zurück.
+
+Die Musikdateien liegen lokal unter `public/audio/`; die unveränderten Sound-Aufnahmen und die passenden Fortsetzungsdateien unter `assets/audio-source/`. Die neuen Bau- und Kampfschleifen dauern jeweils 40 Sekunden und wurden auf gemeinsamen Tempo-/Tonartvorgaben erzeugt. Phasen und Intensität bestimmt der Spielserver, nicht das einzelne Gerät. Übergänge werden überblendet. Geräusche bleiben prozedural; bei fehlender Musikdatei bleibt eine prozedurale Ersatzmusik verfügbar.
+
+Auf jedem Wiedergabegerät **Ton einschalten**. Alle müssen dieselbe Serveradresse und denselben Port verwenden. Geräte gleichen ihre lokale monotone Uhr über `/api/time` mit der Serveruhr ab. Vier Startmessungen, danach eine Messung alle fünf Sekunden; die schnellste aktuelle Netzwerkmessung wird verwendet. Systemdatum und Zeitzone der Geräte müssen nicht übereinstimmen. Auch später beitretende Geräte springen in die gemeinsame Musikposition. Größere Abweichungen werden nachkorrigiert.
+
+Ein gemeinsamer Puffer von 350 ms ermöglicht die Planung von Effekten und Musik auf der Web-Audio-Uhr. Geschätzte Audioausgabelatenz wird berücksichtigt, sofern der Browser sie meldet. Netzwerkjitter, asymmetrische Laufzeiten, TV-Nachbearbeitung, Bluetooth und Schalllaufzeiten begrenzen die Genauigkeit: Es ist keine garantierte samplegenaue Multiroom-Anlage. Effekte, die zu spät eintreffen, werden nicht nachträglich als langer Rückstau abgespielt.
+
+**Spieler:** Einstellungen → Ton → Geräte-Korrektur. **TV:** „Audio-Sync“ im Kopfbereich. Eine positive Korrektur verzögert das betreffende Gerät; negative Werte ziehen seine Musikposition vor. Bereich −500 bis +500 ms, Speicherung je Browserprofil (auch über Seitenneuladen). „Neu synchronisieren“ gleicht erneut ab. Die Korrektur kann keine noch unbekannten Spielereignisse vorwegnehmen. Bei Verbindungsverlust läuft die letzte Zeitbasis weiter; der Status meldet veralteten Abgleich. Browser dürfen Hintergrund-Audio pausieren.
+
+**3D / 2D:** In der Spieleransicht direkt über dem Spielfeld umschaltbar, ohne das Einstellungsfenster zu öffnen. Ist WebGL ausgefallen, wird 3D als nicht verfügbar markiert.
+
+Nach Aktualisierung den Server neu starten und auf allen Geräten die Seite neu laden.
+
+Technischer Bezug: [Web-Audio-Ausgabezeitstempel](https://developer.mozilla.org/en-US/docs/Web/API/AudioContext/getOutputTimestamp), [Startzeit und Abspielposition](https://developer.mozilla.org/en-US/docs/Web/API/AudioBufferSourceNode/start).
+
+## Spieleransicht: festes HUD
+
+Spielfeld, Ressourcen und Wellensteuerung bleiben im sichtbaren Fenster. Nur die Waffenliste rechts besitzt einen Scrollbereich; darin liegen auch Gartenpflege und aufklappbare Werkzeugdetails. Kasse und Soforthilfe lassen sich über ihre Überschriften aufklappen. „Abwehr ausblenden“ vergrößert das Spielfeld; derselbe Knopf bringt die Leiste zurück. Auf schmalen Geräten startet sie geschlossen und öffnet über dem rechten Spielfeldrand.
+
+„Einstellungen“ öffnet ein modales Fenster mit Tabs für Ton, Bild, Team, Beete und Spielhilfe. Die Teamliste und Spielhilfe sind seitenweise erreichbar, ohne die Spielseite zu scrollen. Pfeiltasten wechseln im Tabmenü, Escape oder „Schließen“ beendet das Fenster. Die gemeinsame Runde läuft dabei weiter. Zuständigkeiten und der Umtauschfaktor bleiben den bisherigen Gastgeberregeln unterworfen. Die TV-Masteransicht verwendet weiterhin ihr eigenes Layout.
+
+Gestaltungsgrundlagen: feste HUD-Bedienelemente und lesbare Beschriftungen gemäß [Game Accessibility Guidelines](https://gameaccessibilityguidelines.com/intermediate/); natives Dialogelement mit Fokusführung gemäß [MDN](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/dialog).
+
+## Lobbymusik
+
+„Ton einschalten“ startet in der Lobby einen eigenen humorvollen Gartenmarsch. Er läuft als lokale Audioschleife mit kurzem Überblenden am Übergang, folgt dem Lautstärkeregler und blendet beim Spielstart aus. In Bau- und Kampfphasen läuft die bisherige Klangkulisse. Auch in der TV-Masteransicht verfügbar; keine Internetverbindung erforderlich. Nach Server-Neustart die Seite neu laden.
+
+Die Musik wurde mit Sound als originelles Instrumentalstück erzeugt. Laufzeitdatei: `public/audio/lobby.wav`; unveränderte Aufnahme und zugehörige Fortsetzungsdatei: `assets/audio-source/`.
+
+# FREYSE Gartenwache 7 · TV-Masteransicht
+
+## Auf dem Flatscreen
+
+1. `Start.command` auf dem Mac öffnen (Python 3 erforderlich).
+2. Auf dem Fernseher oder einem per HDMI angeschlossenen Rechner die ausgegebene **Heimnetz-Adresse mit `/master`** öffnen, zum Beispiel `http://<IP-des-Macs>:8883/master`. Die IP kann sich ändern; maßgeblich ist die Adresse im Terminal.
+3. Auf „Vollbild“ klicken. Kamera und Schatten lassen sich über dem Spielfeld einstellen. „Kompakte Anzeige“ blendet die rechte Statistik und die Teamleiste für ein größeres Spielfeld aus.
+4. Die Spieler öffnen dieselbe Adresse **ohne `/master`** auf ihren Geräten. Alle müssen denselben Server und Port verwenden. Ein TV auf Port 8883 zeigt keine Runde von Port 8882.
+
+Die Masteransicht ist ein Zuschauer und belegt keinen Spielerplatz. Auch wenn im selben Browser bereits ein Spieler angemeldet ist, übernimmt sie dessen Identität nicht und sendet keine Spielbefehle. Wellensteuerung und Käufe bleiben auf den Spielergeräten.
+
+Live angezeigt: Gartenleben, Teamkasse, Welle, 20 einzelne Flaschenplätze, Gegner je Ebene, anstehende Gegner, aktive und kommende Rückkehrer, verbleibende Hügel und deren Gartenpunkte je Bereich, Namen/Zuständigkeiten sowie gebaute Abwehr, abgewehrte Gegner, Reparaturen, Hilfen und Marken je Spieler. Der Ereignisstreifen zeigt die letzten drei unterschiedlichen Lageberichte. Der Wellenbalken zeigt den Anteil bereits abgewehrter oder durchgebrochener Gegner der aktuellen Welle, keinen Siegfortschritt.
+
+Ton benötigt einen Klick auf „Ton einschalten“. Für gemeinsame Lautsprecher empfiehlt sich Ton nur auf dem Fernseher. Bei Verbindungsverlust bleiben die letzten Werte sichtbar und werden deutlich als unterbrochen markiert. WebGL-Ausfälle werden als 2D-Ersatzansicht angezeigt.
+
+Die Ansicht passt sich an 1080p und 4K an. Browser-Zoom 100 % verwenden. Voraussetzung ist ein Browser mit WebGL 2; ein HDMI-Rechner ist bei schwachen TV-Browsern sinnvoll. Keine Internetverbindung zum Spielen erforderlich.
+
+
+---
+
 # FREYSE Gartenwache 6.0 — Operation Gartenfront
 
 Kooperatives Echtzeit-Browsergame für **2–8 Personen im Heimnetz**. Der Mac ist der Host; Desktop- und Laptop-Browser verbinden sich mit ihm. Keine Installation zusätzlicher Pakete, Konten oder Internetdienste nötig. Three.js 0.180.0 liegt als lokale MIT-lizenzierte Bibliothek im Paket; alle Modelle, Pflanzen und Texturen entstehen aus dem Spielcode. **Python 3.9 oder neuer** erforderlich.
@@ -31,7 +125,7 @@ Aktuelle Desktop-Versionen von Safari, Firefox und Chrome mit **WebGL 2** sind v
 
 1. Der Gastgeber kann in der Lobby den Umtauschfaktor einstellen: **5–25 M$ pro Marke**, Standard 10.
 2. Die gemeinsame Kasse startet bei **0 M$**, jede Person besitzt **50 begrenzte Einsatzmarken**. Eine ganze Anzahl über „Investieren“ in Maulwurfdollars umwandeln.
-3. Der Rasen ist Gemeinschaftsfläche: Hier dürfen alle bauen, verbessern und reparieren. Nur Gemüse-, Rosen-, Blumen- und Obstbereiche haben feste Zuständigkeiten. Der Gastgeber teilt sie in der Lobby über die Auswahlfelder zu; ihre Namen stehen direkt im Beet. **Sonar unten und Konfetti-Zwerge oben kombinieren.** Ein Sprenger oder Netz gibt ihnen mehr Zeit. Baut nicht ausschließlich an den Außenrändern: Die Maulwürfe wollen zum Kasten in der Mitte.
+3. Der Rasen ist Gemeinschaftsfläche: Hier dürfen alle bauen, verbessern und reparieren. Nur Gemüse-, Rosen-, Blumen- und Obstbereiche haben feste Zuständigkeiten. Der Gastgeber teilt sie in der Lobby über die Auswahlfelder zu; ihre Namen stehen direkt im Beet. **Sonar unten und Selbstschussfallee oben kombinieren.** Ein Sprenger oder Netz gibt ihnen mehr Zeit. Baut nicht ausschließlich an den Außenrändern: Die Maulwürfe wollen zum Kasten in der Mitte.
 4. Erst bauen, dann gibt der Gastgeber Welle 1 frei. Es bleiben sechs Sekunden Vorwarnzeit. Weitere Einstiegspunkte werden kurz vor dem Auftauchen markiert.
 5. Während der Welle darf weiter gebaut, verbessert, investiert und repariert werden.
 
@@ -51,7 +145,7 @@ Nach einiger Zeit tauchen sie auf. Ein sichtbarer, aufgeworfener Hügel verursac
 
 **Gartenpflege → Hügel reparieren:** 15 M$. Einen Hügel auf dem Gemeinschaftsrasen oder im zugeteilten Beet direkt anklicken. Stellt dessen dokumentierten Schaden wieder her und beseitigt ihn. Mehrere Hügel auf einem Feld sind ausgeschlossen; es gibt keinen gestapelten Schaden. Gestohlene Flaschen werden nicht zurückgegeben.
 
-**Gartenpflege → Tunnel einstürzen:** 30 M$. Einen Tunnelknoten auf dem Gemeinschaftsrasen oder im zugeteilten Beet anklicken. Er bleibt 20 Sekunden gesperrt; Gegner planen ihre Wege neu. Geotextil versiegelt einen Knoten länger, bis es durchgegraben wurde. Ist kein unterirdischer Umweg frei, können Gegner an der Blockade warten bzw. sie durchgraben. Oberirdische Gegner werden von unterirdischen Sperren nicht angehalten.
+**Gartenpflege → Minibagger · Tunnel umgraben:** 30 M$. Einen Tunnelknoten auf dem Gemeinschaftsrasen oder im zugeteilten Beet anklicken. Er bleibt 20 Sekunden gesperrt; Gegner planen ihre Wege neu. Geotextil versiegelt einen Knoten länger, bis es durchgegraben wurde. Ist kein unterirdischer Umweg frei, können Gegner an der Blockade warten bzw. sie durchgraben. Oberirdische Gegner werden von unterirdischen Sperren nicht angehalten.
 
 ## Sanfter Einstieg und Wellenkurve
 
@@ -65,15 +159,15 @@ Ein automatisierter Vergleich mit 50 Zufallsstarts und einer Kombination aus vie
 
 Nachkaufen stellt keine Gartenleben wieder her und entfernt keine angekündigten Rückkehrer. Es gibt keine Umrechnung aus tatsächlichen Schlucken oder Konsumvorgaben.
 
-## Interaktive Schaufel
+## Interaktive Spaten
 
 **50 M$ für acht Kampfsekunden**, maximal ein Hiebversuch pro Spielsekunde.
 
-1. Sobald oberirdische Maulwürfe angreifen, „Schaufel kaufen“ drücken.
-2. Die Schaufel ist direkt ausgewählt. Gezielt auf einen **oberirdischen** Maulwurf klicken. In 3D wird der sichtbare Körper ausgewählt; ein Goldring markiert das Ziel.
+1. Sobald oberirdische Maulwürfe angreifen, „Spaten kaufen“ drücken.
+2. Die Spaten ist direkt ausgewählt. Gezielt auf einen **oberirdischen** Maulwurf klicken. In 3D wird der sichtbare Körper ausgewählt; ein Goldring markiert das Ziel.
 3. Ein erfolgreicher Hieb verjagt einen Gegner unmittelbar mit einem Cartoon-„Plöpp“ und Konfetti. Keine grafische Verletzung. Die normale Abwehrprämie geht in die gemeinsame Kasse.
 4. Ein Fehlversuch verbraucht ebenfalls die eine Sekunde bis zum nächsten Versuch. Unterirdische Gegner sind nicht erreichbar.
-5. Restzeit und Bereitschaft stehen direkt unter dem Kaufknopf. Eine bereits aktive Schaufel kann ohne erneuten Kauf wieder ausgewählt werden.
+5. Restzeit und Bereitschaft stehen direkt unter dem Kaufknopf. Eine bereits aktive Spaten kann ohne erneuten Kauf wieder ausgewählt werden.
 
 Die Aktion ist in allen Beeten erlaubt, auch um anderen zu helfen. Sie zählt als aktive Abwehr, nicht als Bauen. Baupausen und leere Vorwarnphasen pausieren ihre Restzeit; bei vorhandenen Gegnern läuft sie weiter, auch wenn gerade alle unterirdisch sind. Pro Kauf sind höchstens acht gültige Hiebe möglich. Zeit und Abklingzeit werden vom Server geprüft.
 
@@ -81,14 +175,14 @@ Die Aktion ist in allen Beeten erlaubt, auch um anderen zu helfen. Sie zählt al
 
 | Mittel | Kosten | Zielebene und Wirkung |
 | --- | --- | --- |
-| Tiefensonar | 35 M$ | Nur unterirdisch. Einzelzielschaden, 82 % Trefferchance. |
+| Vibrationsgerät | 35 M$ | Nur unterirdisch. Einzelzielschaden, 82 % Trefferchance. |
 | Pferdehaar | 20 M$ | Nur unterirdisch. Schickt einen Gegner kurz rückwärts; wechselhafte Wirkung. Hält 40 Sekunden. |
 | Geotextil · Meterware | 25 M$ pro Feld | Mit gedrückter Maustaste eine gerade Reihe aus 1–5 Feldern ziehen. Vier Spielsekunden Bauzeit; zwingt unterirdisch zu Umwegen. |
-| Konfetti-Zwerg | 45 M$ | Nur oberirdisch. Präzise Einzelzieltreffer. |
-| Rasensprenger | 40 M$ | Nur oberirdisch. Verlangsamt alle Ziele im Radius auf 40 % ihrer Geschwindigkeit. |
-| Schnappnetz | 50 M$ | Nur oberirdisch. Hält ein Ziel zwei Sekunden fest und verursacht Schaden. |
-| Quieknebel | 55 M$ | Trifft unterirdische Gegner und zwingt sie fünf Sekunden an die Oberfläche. Rein fiktiver Comic-Effekt. Das Auftauchen kann einen Hügel verursachen: bewusst mit oberirdischer Abwehr kombinieren. |
-| Konfettiklingel | 60 M$ | In angekündigten Rückkehrer-Wellen verfügbar. Trifft betrunkene Spezialgegner auf beiden Ebenen, stoppt ihre besondere Fähigkeit und hält sie kurz fest. Hält 50 Sekunden. |
+| Selbstschussfalle | 45 M$ | Nur oberirdisch. Präzise Einzelzieltreffer. |
+| Störgerät | 40 M$ | Nur oberirdisch. Verlangsamt alle Ziele im Radius auf 40 % ihrer Geschwindigkeit. |
+| Zangenfalle | 50 M$ | Nur oberirdisch. Hält ein Ziel zwei Sekunden fest und verursacht Schaden. |
+| Vergrämungsmittel | 55 M$ | Trifft unterirdische Gegner und zwingt sie fünf Sekunden an die Oberfläche. Rein fiktiver Comic-Effekt. Das Auftauchen kann einen Hügel verursachen: bewusst mit oberirdischer Abwehr kombinieren. |
+| Schlagfalle | 60 M$ | In angekündigten Rückkehrer-Wellen verfügbar. Trifft betrunkene Spezialgegner auf beiden Ebenen, stoppt ihre besondere Fähigkeit und hält sie kurz fest. Hält 50 Sekunden. |
 
 **Upgrades:** Mouseover zeigt Preise und Wirkung. **Mit der Maus über eine Anlage fahren:** Direkt an ihr öffnet sich ein ringförmiges Menü mit den zwei Upgrade-Optionen, Zielstufe und Preis. Ein Kontextfenster erklärt beide Optionen mit ihren aktuellen und neuen Werten. Eine Option auswählen und dann ausdrücklich **„Für … M$ ausbauen“** drücken. Das Auswählen oder Überfahren allein gibt kein Geld aus. Auch die rechte Werkzeugleiste führt zunächst zu dieser Bestätigung. Alternativ bleiben die ausführlichen Optionen nach einem Kartenklick rechts verfügbar. Escape oder × schließt den Ring. Auf dem Gemeinschaftsrasen dürfen alle Anlagen verbessern; im Beet nur die zugeteilte Person. Kein automatischer Kauf durch den Kartenklick. Stufe 2 kostet 30 M$, Stufe 3 kostet 60 M$. Auswahlmöglichkeiten unterscheiden sich je Werkzeug: zum Beispiel Reichweite oder Schaden, stärkere Versiegelung oder Schnellbau, größere Regenfläche oder längere Verlangsamung.
 
@@ -105,7 +199,7 @@ Jede gestohlene Flasche bringt **genau einen betrunkenen Cartoon-Rückkehrer in 
 - **Polter-Offizier:** mehr Ausdauer und schnelleres Durchgraben von Geotextil.
 - **Flaschenflitzer:** stoßweise Sprints zum Kasten.
 
-Die Konfettiklingel schaltet diese Spezialfähigkeiten aus. Sprenger, Netze und die passende Kombination beider Zielebenen helfen ebenfalls. Der Auftritt erhält einen eigenen Klang und eine Markierung.
+Die Schlagfalle schaltet diese Spezialfähigkeiten aus. Sprenger, Netze und die passende Kombination beider Zielebenen helfen ebenfalls. Der Auftritt erhält einen eigenen Klang und eine Markierung.
 
 **Letzte Welle:** Diebe aus Welle fünf erzeugen ein einziges **Nachspiel**, das der Gastgeber wie eine Welle startet. Es enthält nur diese Rückkehrer. Verluste im Nachspiel erzeugen keine weiteren Gegner; damit gibt es keine endlose Rückkehrerkette.
 
@@ -156,7 +250,7 @@ Alle Klänge und die eigene Marschmelodie entstehen über die Web-Audio-Schnitts
 - **Geotextil ausrollen:** Werkzeug wählen, auf einem freien Feld die Maustaste drücken und gerade ziehen. Maximal fünf Felder. Die Vorschau nennt die Gesamtkosten. Die Reihe muss mindestens einen echten Tunnel kreuzen und vollständig auf erlaubten, freien Feldern liegen. Bei einem Fehler wird die ganze Reihe abgelehnt, ohne Geldabzug. Einzelne Segmente lassen sich anschließend getrennt verbessern.
 - **Saubere Belegung:** Erst Hügel reparieren, dann am gleichen Feld eine Anlage bauen. Auftauchende Gegner können auf einer Anlage oder einem bestehenden Hügel keinen weiteren Hügel erzeugen.
 
-Optional bei installiertem Node.js: `node test_frontend.cjs` prüft ohne Browser und ohne Netzwerk die UI-Verträge für Zeichnungsaufrufe, gemeinsame Rechte, Upgrade-Auswahl ohne Kauf, ausdrückliche Kaufbestätigung, Schaufel-/Nachkaufanfragen, Randpositionen des Upgrade-Rings, Geotextil-Ziehaktion und feste Kommandoleiste.
+Optional bei installiertem Node.js: `node test_frontend.cjs` prüft ohne Browser und ohne Netzwerk die UI-Verträge für Zeichnungsaufrufe, gemeinsame Rechte, Upgrade-Auswahl ohne Kauf, ausdrückliche Kaufbestätigung, Spaten-/Nachkaufanfragen, Randpositionen des Upgrade-Rings, Geotextil-Ziehaktion und feste Kommandoleiste.
 
 ## Designreferenzen
 

@@ -15,6 +15,40 @@ class NetworkTests(unittest.TestCase):
         try:
             with urllib.request.urlopen(req,timeout=5) as r:return r.status,json.load(r)
         except urllib.error.HTTPError as e:return e.code,json.load(e)
+    def test_master_routes_are_read_only(self):
+        before=self.request()[1]
+        for route in ('/master','/?master=1','/master.js','/master.css','/player-ui.js','/player-ui.css','/audio-sync.js','/audio-sync-ui.js','/audio/lobby.wav','/audio/building.wav','/audio/battle-low.wav','/audio/battle-medium.wav','/audio/battle-high.wav'):
+            with urllib.request.urlopen(self.base+route,timeout=5) as response:
+                self.assertEqual(response.status,200)
+                self.assertGreater(len(response.read()),100)
+        self.assertEqual(self.request()[1],before)
+
+    def test_server_audio_clock(self):
+        _,first=self.request('/api/time');_,second=self.request('/api/time')
+        self.assertGreaterEqual(second['server_ms'],first['server_ms'])
+        state=self.request()[1]
+        self.assertGreater(state['audio_epoch_ms'],0)
+        self.assertIn(state['audio_track'],('lobby','building','battle-low','battle-medium','battle-high',None))
+        g=server.Game();a=g.audio_epoch_ms;g.event('coin')
+        self.assertGreaterEqual(g.public()['events'][-1]['audio_at_ms'],a)
+        g.reset();self.assertGreaterEqual(g.audio_epoch_ms,a)
+
+    def test_wave_start_returns_authoritative_state_once(self):
+        previous=server.game;server.game=server.Game()
+        try:
+            _,a=self.request('/api/action',dict(action='join',name='Start A'))
+            self.request('/api/action',dict(action='join',name='Start B'))
+            code,setting=self.request('/api/action',dict(action='waves',token=a['token'],count=8))
+            self.assertEqual(code,200);self.assertEqual(setting['state']['total_waves'],8)
+            self.request('/api/action',dict(action='start',token=a['token']))
+            def next_wave(_):return self.request('/api/action',dict(action='next',token=a['token']))
+            with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:results=list(pool.map(next_wave,range(5)))
+            self.assertEqual([code for code,_ in results].count(200),1)
+            accepted=next(data for code,data in results if code==200)
+            self.assertEqual(accepted['state']['phase'],'wave');self.assertEqual(accepted['state']['wave'],1)
+            self.assertTrue(all('token' not in p for p in accepted['state']['players']))
+        finally:server.game=previous
+
     def test_clients_and_concurrent_spending(self):
         _,a=self.request('/api/action',dict(action='join',name='HTTP A'))
         _,b=self.request('/api/action',dict(action='join',name='HTTP B'))

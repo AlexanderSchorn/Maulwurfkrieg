@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """FREYSE Gartenwache 3: authoritative LAN simulation, Python standard library only."""
-import argparse, heapq, json, math, random, secrets, socket, threading, time
+import argparse, heapq, json, math, random, secrets, signal, socket, threading, time
+from savegame import GameStore
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
+SERVER_INSTANCE=secrets.token_hex(8)
 ROOT=Path(__file__).parent/'public'
 TERRACE=dict(x=10,y=7,w=5,h=3)
 APPROACHES={(9,8),(15,8),(12,6),(12,10)}
@@ -10,14 +12,14 @@ def on_terrace(x,y):return 10<=x<15 and 7<=y<10
 ROLES=['Herr Freyse','Frau Freyse','Opa Freyse','Enkel Freyse','Onkel Freyse','Tante Freyse','Oma Freyse','Cousin Freyse']
 BIOMES=[dict(id='veg',name='Gemüsebeet',x=2,y=2,w=7,h=4,speed=.72,damage=2),dict(id='rose',name='Rosengarten',x=15,y=2,w=7,h=4,speed=.85,damage=3),dict(id='flower',name='Blumenwiese',x=2,y=10,w=7,h=5,speed=.82,damage=2),dict(id='orchard',name='Obstgarten',x=16,y=10,w=6,h=4,speed=.92,damage=2)]
 CATALOG={
- 'sound':dict(name='Tiefensonar',cost=35,layer='underground',range=3,damage=13,cool=.8,desc='Unterirdisch: ortet und trifft einzelne Wühler.'),
- 'hair':dict(name='Pferdehaar',cost=20,layer='underground',range=2,damage=0,cool=3,duration=40,desc='Unterirdisch: schickt Gegner kurz rückwärts. 40 s.'),
+ 'sound':dict(name='Vibrationsgerät',cost=35,layer='underground',range=3,damage=13,cool=.8,desc='Unterirdisch: ortet und trifft einzelne Wühler.'),
+ 'hair':dict(name='Pferdehaare',cost=20,layer='underground',range=2,damage=0,cool=3,duration=40,desc='Unterirdisch: schickt Gegner kurz rückwärts. 40 s.'),
  'wall':dict(name='Geotextil · Meterware',cost=25,layer='tunnel',range=0,damage=0,cool=0,hp=180,build=4,desc='25 M$ je Feld. Ziehen: gerade Wand mit bis zu 5 Feldern.'),
- 'gnome':dict(name='Konfetti-Zwerg',cost=45,layer='surface',range=3.2,damage=23,cool=1,desc='Oberirdisch: präzise Konfettitreffer gegen einen Gegner.'),
- 'sprinkler':dict(name='Rasensprenger',cost=40,layer='surface',range=2.7,damage=0,cool=1.2,desc='Oberirdisch: verlangsamt alle Gegner im Radius auf 40 %.'),
- 'net':dict(name='Schnappnetz',cost=50,layer='surface',range=2.3,damage=9,cool=3,desc='Oberirdisch: hält einen Gegner 2 s fest und trifft ihn.'),
- 'foam':dict(name='Quieknebel',cost=55,layer='underground',range=2.6,damage=0,cool=4,desc='Fiktiver Comic-Nebel: zwingt Wühler 5 s an die Oberfläche.'),
- 'bell':dict(name='Konfettiklingel',cost=60,layer='special',range=4,damage=18,cool=1.4,duration=50,desc='Nur in Rückkehrer-Wellen: stoppt Spezialfähigkeiten. 50 s.')}
+ 'gnome':dict(name='Selbstschussfalle',cost=45,layer='surface',range=3.2,damage=23,cool=1,desc='Oberirdisch: Wühlmausschussgerät als automatischer Einzeltreffer im Spiel.'),
+ 'sprinkler':dict(name='Störgerät',cost=40,layer='surface',range=2.7,damage=0,cool=1.2,desc='Oberirdisch: verlangsamt alle Gegner im Radius auf 40 %.'),
+ 'net':dict(name='Zangenfalle',cost=50,layer='surface',range=2.3,damage=9,cool=3,desc='Oberirdisch: hält einen Gegner 2 s fest und trifft ihn.'),
+ 'foam':dict(name='Vergrämungsmittel',cost=55,layer='underground',range=2.6,damage=0,cool=4,desc='Unterirdisch: vertreibt Wühler für 5 s an die Oberfläche.'),
+ 'bell':dict(name='Schlagfalle',cost=60,layer='special',range=4,damage=18,cool=1.4,duration=50,desc='Nur in Rückkehrer-Wellen: stoppt Spezialfähigkeiten. 50 s.')}
 VARIANTS=[dict(id='zigzag',name='Zickzack-Zappel',hint='Schlägt Haken und ist schneller. Sprenger oder Klingel einsetzen.'),dict(id='dancer',name='Tunnel-Tänzer',hint='Wechselt oft die Ebene. Sonar und Zwerg kombinieren.'),dict(id='officer',name='Polter-Offizier',hint='Hat mehr Ausdauer und gräbt schneller. Netze verschaffen Zeit.'),dict(id='sprinter',name='Flaschenflitzer',hint='Sprintet stoßweise zum Kasten. Sprenger, Netze oder Klingel nutzen.')]
 
 def biome_at(x,y):
@@ -28,6 +30,8 @@ def cell(x,y):return (max(0,min(23,int(x))),max(0,min(15,int(y))))
 class Game:
     def __init__(self):self.lock=threading.RLock();self.players=[];self.host=None;self.reset()
     def reset(self):
+        self.paused=False;self.pause_started_ms=None;self.total_waves=getattr(self,'total_waves',5);self.revision=getattr(self,'revision',0)+1
+        self.audio_epoch_ms=time.monotonic()*1000;self.audio_track='lobby';self.audio_track_at_ms=self.audio_epoch_ms;self.audio_wave=0
         self.dug_edges=set();self.assignments={};self.assignments_manual=False;self.phase='lobby';self.money=0;self.health=100;self.bottles=20;self.wave=0;self.clock=0;self.serial=0;self.factor=10
         self.towers=[];self.enemies=[];self.queue=[];self.hills=[];self.events=[];self.collapsed=[];self.pending=0;self.specials=[];self.finale=False;self.stolen_wave=0;self.event_serial=0;self.path_revision=0;self.last_variant=None
         self.log='Willkommen bei FREYSE. Der Bierkasten gehört der Familie!'
@@ -48,10 +52,26 @@ class Game:
         x,y=cell(x,y)
         if on_terrace(x+.5,y+.5) or self.hill_at(x,y) or any(t['x']==x and t['y']==y for t in self.towers):return False
         self.serial+=1;self.hills.append(dict(id=self.serial,x=x+.5,y=y+.5,damage=damage,biome=biome));self.health=max(0,self.health-damage);return True
+    def refresh_music(self):
+        if self.phase=='lobby':track='lobby'
+        elif self.phase=='break':track='building'
+        elif self.phase=='wave':
+            rank=0 if self.wave<=2 else 1 if self.wave<=4 else 2
+            alive=[e for e in self.enemies if e['hp']>0]
+            if self.specials or self.finale or any(e['kind'] in ('party','officer') for e in alive):rank=2
+            elif any(e['kind']=='specialist' for e in alive):rank=max(rank,1)
+            if len(alive)>=max(4,len(self.players)*3):rank=min(2,rank+1)
+            tracks=['battle-low','battle-medium','battle-high']
+            if self.audio_wave==self.wave and self.audio_track in tracks:rank=max(rank,tracks.index(self.audio_track))
+            track=tracks[rank]
+        else:track=None
+        if track!=self.audio_track:self.audio_track=track;self.audio_track_at_ms=time.monotonic()*1000
+        self.audio_wave=self.wave
     def event(self,kind,x=12,y=8,**extra):
-        self.event_serial+=1;self.events.append(dict(id=self.event_serial,kind=kind,x=x,y=y,at=self.clock,**extra));self.events=self.events[-160:]
+        self.refresh_music()
+        self.event_serial+=1;self.events.append(dict(id=self.event_serial,audio_at_ms=time.monotonic()*1000,kind=kind,x=x,y=y,at=self.clock,**extra));self.events=self.events[-160:]
     def public(self):
-        return dict(version=6,services=dict(beer_cost=150,shovel_cost=50,shovel_duration=8,shovel_cooldown=1),traces=[list(edge) for edge in sorted(self.dug_edges)],terrace=TERRACE,assignments=self.assignments,mark_limit=50,phase=self.phase,money=self.money,health=self.health,bottles=self.bottles,wave=self.wave,clock=self.clock,factor=self.factor,host=self.host,log=self.log,towers=self.towers,enemies=self.enemies,hills=self.hills,collapsed=self.collapsed,events=self.events,remaining=len(self.queue),pending=self.pending,specials=self.specials,finale=self.finale,catalog=CATALOG,biomes=BIOMES,tunnels=[list(p) for p in sorted(self.network)],warnings=[dict(x=q['x'],y=q['y'],side=q['side'],in_seconds=round(q['at']-self.clock,1),party=q['kind']=='party') for q in self.queue if 0<q['at']-self.clock<=6],players=[{k:v for k,v in p.items() if k!='token'} for p in self.players])
+        return dict(version=7,server_instance=SERVER_INSTANCE,revision=self.revision,total_waves=self.total_waves,paused=self.paused,audio_epoch_ms=self.audio_epoch_ms,audio_track=self.audio_track,audio_track_at_ms=self.audio_track_at_ms,services=dict(beer_cost=150,shovel_cost=50,shovel_duration=8,shovel_cooldown=1),traces=[list(edge) for edge in sorted(self.dug_edges)],terrace=TERRACE,assignments=self.assignments,mark_limit=50,phase=self.phase,money=self.money,health=self.health,bottles=self.bottles,wave=self.wave,clock=self.clock,factor=self.factor,host=self.host,log=self.log,towers=self.towers,enemies=self.enemies,hills=self.hills,collapsed=self.collapsed,events=self.events,remaining=len(self.queue),pending=self.pending,specials=self.specials,finale=self.finale,catalog=CATALOG,biomes=BIOMES,tunnels=[list(p) for p in sorted(self.network)],warnings=[dict(x=q['x'],y=q['y'],side=q['side'],in_seconds=round(q['at']-self.clock,1),party=q['kind']=='party') for q in self.queue if 0<q['at']-self.clock<=6],players=[dict({k:v for k,v in p.items() if k not in ('token','recovery_code')},reconnect_required=bool(p.get('recovery_code'))) for p in self.players])
     def player(self,token):return next((p for p in self.players if p['token']==token),None)
     def upgrades(self,t):
         if t['level']>=3:return []
@@ -59,15 +79,20 @@ class Game:
         opts={'sound':[('power','Tiefenimpuls','+9 Trefferschaden'),('reach','Großes Ohr','+1,2 Felder Reichweite')],
               'hair':[('duration','Doppeltes Büschel','+25 s Laufzeit, Rückwärtsgang +1 s'),('reach','Haarteppich','+1,2 Felder Reichweite')],
               'wall':[('armor','Doppelte Lage','+180 Haltbarkeit'),('fast','Schnellversiegelung','Sofort fertig, +70 Haltbarkeit')],
-              'gnome':[('power','Konfettikanone','+12 Trefferschaden'),('speed','Flotte Mütze','35 % kürzere Feuerpause')],
+              'gnome':[('power','Verstärkter Impuls','+12 Trefferschaden'),('speed','Schnellauslöser','35 % kürzere Feuerpause')],
               'sprinkler':[('reach','Kreisregner','+1,2 Felder Reichweite'),('hold','Dauerregen','Verlangsamung hält 2 s länger')],
-              'net':[('hold','Doppelknoten','+1,5 s Festhaltezeit'),('power','Konfettinetz','+12 Trefferschaden')],
-              'foam':[('reach','Wolkenwerfer','+1,2 Felder Reichweite'),('hold','Kitzelwolke','Oberflächenzwang +3 s')],
+              'net':[('hold','Doppelknoten','+1,5 s Festhaltezeit'),('power','Verstärkte Zange','+12 Trefferschaden')],
+              'foam':[('reach','Wolkenwerfer','+1,2 Felder Reichweite'),('hold','Anhaltende Störung','Oberflächenzwang +3 s')],
               'bell':[('duration','Zugabe','+25 s Laufzeit'),('reach','Megafon','+1,2 Felder Reichweite')]}
         return [dict(id=i,name=n,detail=d,cost=cost) for i,n,d in opts[k]]
     def command(self,d):
         action=d.get('action')
+        if action=='recover':
+            p=next((p for p in self.players if p['id']==d.get('id')),None);code=d.get('code')
+            if not p or not p.get('recovery_code') or not isinstance(code,str) or not secrets.compare_digest(p['recovery_code'],code.strip()):raise ValueError('Wiederaufnahme-Code stimmt nicht.')
+            p.pop('recovery_code');return dict(id=p['id'],token=p['token'])
         if action=='join':
+            if self.paused:raise ValueError('Der gespeicherte Spielstand ist pausiert.')
             if self.phase!='lobby':raise ValueError('Die Runde läuft. In der nächsten Lobby könnt ihr beitreten.')
             if len(self.players)>=8:raise ValueError('Alle acht Plätze sind besetzt.')
             p=dict(id=secrets.token_hex(6),token=secrets.token_hex(24),name=str(d.get('name','')).strip()[:24] or 'Gartenfreund',role=ROLES[len(self.players)],kills=0,built=0,assists=0,repaired=0,help_at=0,marks=50,invested=0,shovel_until=0,shovel_next=0,shovel_hits=0)
@@ -76,6 +101,16 @@ class Game:
             return dict(token=p['token'],id=p['id'])
         p=self.player(d.get('token'))
         if not p:raise ValueError('Bitte zuerst der Familie beitreten.')
+        if action in ('pause','resume'):
+            if p['id']!=self.host:raise ValueError('Das steuert der Gastgeber.')
+            now=time.monotonic()*1000
+            if action=='pause':
+                if not self.paused:self.paused=True;self.pause_started_ms=now
+            elif self.paused:
+                elapsed=now-self.pause_started_ms if self.pause_started_ms is not None else 0
+                self.audio_epoch_ms+=elapsed;self.audio_track_at_ms+=elapsed;self.paused=False;self.pause_started_ms=None
+            return {}
+        if self.paused and action!='reset':raise ValueError('Spiel pausiert. Der Gastgeber setzt es fort.')
         lane=self.players.index(p);n=len(self.players)
         if action=='leave' and self.phase=='lobby':
             self.players.remove(p)
@@ -86,6 +121,11 @@ class Game:
             area=d.get('biome');owner=d.get('owner')
             if area not in {b['id'] for b in BIOMES} or owner not in {q['id'] for q in self.players}:raise ValueError('Bitte Beet und Familienmitglied wählen.')
             self.assignments_manual=True;self.assignments[area]=owner;return {}
+        if action=='waves':
+            if p['id']!=self.host or self.phase!='lobby':raise ValueError('Die Wellenzahl legt der Gastgeber in der Lobby fest.')
+            value=d.get('count')
+            if type(value) is not int or not 1<=value<=20:raise ValueError('Wellenzahl: ganze Zahl von 1 bis 20.')
+            self.total_waves=value;return dict(total_waves=value)
         if action=='factor':
             if p['id']!=self.host or self.phase!='lobby':raise ValueError('Der Gastgeber legt den Faktor in der Lobby fest.')
             value=d.get('factor')
@@ -96,7 +136,7 @@ class Game:
             if action=='reset':self.reset();return {}
             if action=='start':
                 if self.phase!='lobby' or n<2:raise ValueError('Zum Start braucht es 2–8 Personen.')
-                self.phase='break';self.log='Bauphase: Marken investieren, Sonar unterirdisch und Zwerge oberirdisch kombinieren.';self.event('start');return {}
+                self.phase='break';self.log='Bauphase: Marken investieren, Vibrationsgeräte unterirdisch und Fallen oberirdisch kombinieren.';self.event('start');return {}
             if self.phase!='break':raise ValueError('Eine Welle läuft bereits.')
             self.begin_wave();return {}
         if self.phase not in ('break','wave'):raise ValueError('Diese Aktion ist erst nach dem Spielstart möglich.')
@@ -104,11 +144,11 @@ class Game:
             if self.bottles>=20:raise ValueError('Der Kasten ist bereits voll.')
             self.spend(150);self.bottles+=1;self.log='Tankstellenfahrt: eine virtuelle Bierflasche für 150 M$ nachgekauft. Rückkehrer bleiben angekündigt.';self.event('refill');return dict(bottles=self.bottles)
         if action=='buy_shovel':
-            if self.phase!='wave' or not any(e['layer']=='surface' and e['hp']>0 for e in self.enemies):raise ValueError('Die Schaufel kann gekauft werden, sobald oberirdische Maulwürfe angreifen.')
-            if p['shovel_until']>self.clock:raise ValueError('Deine Schaufel ist bereits aktiv.')
+            if self.phase!='wave' or not any(e['layer']=='surface' and e['hp']>0 for e in self.enemies):raise ValueError('Die Spaten kann gekauft werden, sobald oberirdische Maulwürfe angreifen.')
+            if p['shovel_until']>self.clock:raise ValueError('Deine Spaten ist bereits aktiv.')
             self.spend(50);p['shovel_until']=self.clock+8;p['shovel_next']=self.clock;self.event('shovel_ready');return dict(until=p['shovel_until'])
         if action=='shovel_hit':
-            if self.phase!='wave' or self.clock>=p['shovel_until']:raise ValueError('Erst eine aktive Schaufel kaufen.')
+            if self.phase!='wave' or self.clock>=p['shovel_until']:raise ValueError('Erst eine aktive Spaten kaufen.')
             if self.clock<p['shovel_next']:raise ValueError('Der nächste Hieb ist nach einer Spielsekunde bereit.')
             x,y=d.get('x'),d.get('y');target=d.get('id')
             if type(x) not in (int,float) or type(y) not in (int,float) or not math.isfinite(x) or not math.isfinite(y) or not 0<=x<=24 or not 0<=y<=16 or type(target) is not int:raise ValueError('Bitte gezielt auf einen oberirdischen Maulwurf klicken.')
@@ -156,7 +196,7 @@ class Game:
                 if on_terrace(bx+.5,by+.5):raise ValueError('Auf der Terrasse wird nicht gebaut.')
                 if self.hill_at(bx,by):raise ValueError('Hier liegt ein Hügel. Erst reparieren, dann bauen.')
                 if any(t['x']==bx and t['y']==by for t in self.towers):raise ValueError('Ein Feld ist bereits belegt. Die Reihe wurde nicht gekauft.')
-            if kind=='bell' and not self.specials:raise ValueError('Die Konfettiklingel gibt es in Rückkehrer-Wellen.')
+            if kind=='bell' and not self.specials:raise ValueError('Die Schlagfalle gibt es in Rückkehrer-Wellen.')
             c=CATALOG[kind];self.spend(c['cost']*len(cells))
             for bx,by in cells:
                 self.serial+=1;p['built']+=1
@@ -182,22 +222,22 @@ class Game:
         if self.money<cost:raise ValueError('Die gemeinsame Kasse reicht dafür nicht.')
         self.money-=cost
     def begin_wave(self):
-        self.finale=self.wave>=5
+        self.finale=self.wave>=self.total_waves
         if not self.finale:self.wave+=1
         self.phase='wave';self.queue=[];self.stolen_wave=0;self.specials=[]
         returning=self.pending;self.pending=0
         if returning:
             candidates=[v for v in VARIANTS if v['id']!=self.last_variant];variant=random.choice(candidates);self.last_variant=variant['id'];self.specials=[variant]
-        total=0 if self.finale else [2,3,4,5,6][self.wave-1]*len(self.players)
-        kinds=['column' if self.wave==1 else 'scout' if i%4==0 else 'specialist' if self.wave>=3 and i%4==2 else 'officer' if self.wave==5 and i%7==0 else 'column' for i in range(total)]+['party']*returning
+        total=0 if self.finale else [2,3,4,5,6][min(4,self.wave-1)]*len(self.players)
+        kinds=['column' if self.wave==1 else 'scout' if i%4==0 else 'specialist' if self.wave>=3 and i%4==2 else 'officer' if self.wave>=5 and i%7==0 else 'column' for i in range(total)]+['party']*returning
         # Mix returning party moles into the regular wave; the finale contains only returners.
         random.shuffle(kinds)
         edges={'Nord':[(x,0) for x in range(24) if (x,0) in self.network],'Süd':[(x,15) for x in range(24) if (x,15) in self.network],'West':[(0,y) for y in range(16) if (0,y) in self.network],'Ost':[(23,y) for y in range(16) if (23,y) in self.network]}
         for i,kind in enumerate(kinds):
             side=random.choice(list(edges));x,y=random.choice(edges[side]);self.queue.append(dict(at=self.clock+6+i*([2,1.5,1.15,.95,.8][min(4,self.wave-1)]),x=x+.5,y=y+.5,side=side,kind=kind,variant=self.specials[0]['id'] if kind=='party' else None))
         self.log=('Nachspiel: die letzten Flaschendiebe kehren zurück!' if self.finale else 'General Quietsch: „Wühlkolonne, marsch!“ Angriff in sechs Sekunden.')
-        if self.wave==1 and not self.finale:self.log='Rekrutenwelle: wenige langsame Wühler. Sonar und oberirdische Abwehr kombinieren. Sechs Sekunden Vorwarnzeit.'
-        if returning:self.log+=' '+str(returning)+' betrunkene Rückkehrer: '+self.specials[0]['name']+'. Konfettiklingel freigeschaltet!'
+        if self.wave==1 and not self.finale:self.log='Rekrutenwelle: wenige langsame Wühler. Vibrationsgerät und oberirdische Fallen kombinieren. Sechs Sekunden Vorwarnzeit.'
+        if returning:self.log+=' '+str(returning)+' betrunkene Rückkehrer: '+self.specials[0]['name']+'. Schlagfalle freigeschaltet!'
         self.event('warning')
     def blocked(self):
         return {cell(c['x'],c['y']) for c in self.collapsed}|{(t['x'],t['y']) for t in self.towers if t['kind']=='wall' and t['ready']<=self.clock and t['hp']>0}
@@ -230,9 +270,10 @@ class Game:
         e=dict(id=self.serial,x=q['x'],y=q['y'],lane=min(len(self.players)-1,int(q['y']*len(self.players)/16)),kind=q['kind'],variant=q.get('variant'),sober=False,hp=hp,maxhp=hp,layer='underground',switch_at=self.clock+(3 if self.wave==1 else random.uniform(4.5,7)),stun=0,slow=0,reverse=0,hills=0,path=[],revision=-1,flash=0,credit=0,angle=0,travel=0,next_move=0)
         self.enemies.append(e);self.event('party' if e['kind']=='party' else 'spawn',e['x'],e['y'])
     def tick(self,dt):
+        if self.paused:return
         if self.phase not in ('break','wave'):return
         if self.phase!='wave':return
-        self.clock+=dt
+        self.revision+=1;self.clock+=dt
         old=len(self.towers);oldc=len(self.collapsed)
         for t in self.towers:
             if t['hp']<=0:self.event('destroyed',t['x']+.5,t['y']+.5,weapon=t['kind'])
@@ -324,25 +365,31 @@ class Game:
         if self.bottles<=0:self.phase='lost';self.log='Der Bierkasten ist leer. General Quietsch triumphiert!';self.event('lost')
         elif self.health<=0:self.phase='lost';self.log='Der Garten ist komplett umgegraben. Die Maulwurfarmee gewinnt!';self.event('lost')
         elif not self.queue and not self.enemies:
-            if self.finale or (self.wave==5 and self.pending==0):self.phase='won';self.log='Garten und Bier gerettet! FREYSE gewinnt den goldenen Gartenzwerg.';self.event('won')
+            if self.finale or (self.wave==self.total_waves and self.pending==0):self.phase='won';self.log='Garten und Bier gerettet! FREYSE gewinnt den goldenen Gartenzwerg.';self.event('won')
             else:
                 self.phase='break';self.money+=40*len(self.players);self.log='Welle gehalten! Hügel reparieren, nachrüsten, dann weitermachen.'
                 if self.pending:self.log+=' '+str(self.pending)+' gestohlene Flaschen bringen nächste Welle betrunkene Rückkehrer.'
-                if self.wave==5:self.log+=' Letztes Nachspiel: die Rückkehrer der fünften Welle.'
+                if self.wave==self.total_waves:self.log+=' Letztes Nachspiel: die Rückkehrer der letzten Welle.'
                 self.event('clear')
 
 
 game=Game()
+store=None
 class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass
     def reply(self,status,data,ctype='application/json'):
         body=json.dumps(data).encode() if ctype=='application/json' else data
         self.send_response(status);self.send_header('Content-Type',ctype);self.send_header('Content-Length',str(len(body)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(body)
     def do_GET(self):
-        if self.path.split('?')[0]=='/api/state':
-            with game.lock:self.reply(200,game.public())
-        elif self.path in ('/','/index.html','/app.js','/audio.js','/world3d.js','/style.css','/vendor/three.module.min.js','/vendor/three.core.min.js'):
-            path=ROOT/('index.html' if self.path=='/' else self.path[1:]);ctype={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8'}[path.suffix];self.reply(200,path.read_bytes(),ctype)
+        if self.path.split('?')[0]=='/api/time':
+            self.reply(200,dict(server_ms=time.monotonic()*1000))
+        elif self.path.split('?')[0]=='/api/state':
+            with game.lock:
+                state=game.public()
+                if store:state['save_status']=store.status()
+                self.reply(200,state)
+        elif self.path.split('?')[0] in ('/','/master','/index.html','/master.js','/master.css','/player-ui.js','/player-ui.css','/audio-sync.js','/audio-sync-ui.js','/audio/lobby.wav','/audio/building.wav','/audio/battle-low.wav','/audio/battle-medium.wav','/audio/battle-high.wav','/app.js','/audio.js','/world3d.js','/style.css','/vendor/three.module.min.js','/vendor/three.core.min.js'):
+            route=self.path.split('?')[0];path=ROOT/('index.html' if route in ('/','/master') else route[1:]);ctype={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.wav':'audio/wav'}[path.suffix];self.reply(200,path.read_bytes(),ctype)
         else:self.reply(404,{'error':'Nicht gefunden'})
     def do_POST(self):
         if self.path!='/api/action':self.reply(404,{});return
@@ -351,22 +398,39 @@ class Handler(BaseHTTPRequestHandler):
             if size<1 or size>4096:raise ValueError('Anfrage zu groß.')
             d=json.loads(self.rfile.read(size))
             if not isinstance(d,dict):raise ValueError('Eine Aktion muss ein Objekt sein.')
-            with game.lock:result=game.command(d)
+            with game.lock:
+                result=game.command(d);game.revision+=1
+                if store:result['save_ok']=store.save(game)
+                result['state']=game.public()
+                if store:result['state']['save_status']=store.status()
             self.reply(200,result)
         except (ValueError,TypeError,KeyError) as e:self.reply(400,{'error':str(e)})
 def main():
-    parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8883);args=parser.parse_args()
-    server=ThreadingHTTPServer(('0.0.0.0',args.port),Handler)
+    global game,store
+    parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8883);parser.add_argument('--save-file',type=Path,default=Path(__file__).parent/'data'/'game-state.json');args=parser.parse_args()
+    store=GameStore(args.save_file)
+    try:
+        restored=store.load(Game)
+        if restored:game=restored;print('Spielstand geladen · pausiert. Der Gastgeber kann fortsetzen.',flush=True)
+    except ValueError as error:parser.exit(1,str(error)+'\n')
+    server=ThreadingHTTPServer(('0.0.0.0',args.port),Handler);stop=threading.Event()
+    def shutdown(signum,frame):
+        stop.set();threading.Thread(target=server.shutdown,daemon=True).start()
+    signal.signal(signal.SIGINT,shutdown);signal.signal(signal.SIGTERM,shutdown)
     def loop():
-        while True:
-            time.sleep(.05)
-            with game.lock:game.tick(.05)
-    threading.Thread(target=loop,daemon=True).start()
+        last_save=time.monotonic()
+        while not stop.wait(.05):
+            with game.lock:
+                game.tick(.05)
+                if time.monotonic()-last_save>=2:store.save(game);last_save=time.monotonic()
+    worker=threading.Thread(target=loop,daemon=True);worker.start()
     print('\n🌻 FREYSE Gartenwache · http://127.0.0.1:%s'%args.port,flush=True)
     try:
-        s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);s.connect(('192.0.2.1',80));ip=s.getsockname()[0];s.close();print('Im Heimnetz: http://%s:%s\nBeenden: Ctrl+C'%(ip,args.port),flush=True)
+        s=socket.socket(socket.AF_INET,socket.SOCK_DGRAM);s.connect(('192.0.2.1',80));ip=s.getsockname()[0];s.close();print('Im Heimnetz: http://%s:%s\nBeenden und speichern: Ctrl+C'%(ip,args.port),flush=True)
     except OSError:print('LAN: http://<Netzwerkadresse dieses Macs>:%s'%args.port,flush=True)
     try:server.serve_forever()
-    except KeyboardInterrupt:print('\nGartenwache beendet.',flush=True)
-    finally:server.server_close()
+    finally:
+        stop.set();worker.join(timeout=3)
+        with game.lock:ok=store.save(game)
+        server.server_close();print('Spielstand gespeichert.' if ok else 'ACHTUNG: Speichern fehlgeschlagen.',flush=True)
 if __name__=='__main__':main()

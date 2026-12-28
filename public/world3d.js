@@ -117,14 +117,14 @@ export class GardenScene {
     b.add('box','stoneDark',-9.2,2.6,-10.1,.38,1.1,.4);b.add('box','stone',-9.2,3.16,-10.1,.48,.1,.5);
     b.add('box','stoneDark',13.3,-.29,4.5,2.15,.6,3.6);b.add('box','stone',13.3,.05,4.5,2.15,.09,3.6);
     b.flush(this.staticGroup);
-    this.staticGroup.add(label('FREYSE · GARTENFRONT',-10.6,.62,-8.5,2.3,'#fff0be','#715537'));
-    this.staticGroup.add(label('FEIERABENDBIER',.5,1.32,.5,2.4,'#314d35','#f6df9f'));
+
+
     const flagGeometry=new THREE.PlaneGeometry(1.3,.7,8,4),flagMat=new THREE.MeshStandardMaterial({color:0x536e43,roughness:1,side:THREE.DoubleSide});this.flag=new THREE.Mesh(flagGeometry,flagMat);this.flag.position.set(12.22,2.12,8.7);this.flag.castShadow=true;this.staticGroup.add(this.flag);
     this.trailBodies=new THREE.InstancedMesh(shapes.cylinder,material('grassDark'),2048);this.trailJoints=new THREE.InstancedMesh(shapes.sphere,material('earthLight',{transparent:true,opacity:.45}),2048);
     for(const m of [this.trailBodies,this.trailJoints]){m.count=0;m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.frustumCulled=false;this.staticGroup.add(m);}
     this.trailKey='';
     if(!this.station){
-      const root=new THREE.Group();root.position.set(13.3,.12,4.5);root.userData.service='beer';mesh('box','red',0,.6,0,.66,1.2,.5,0,0,0,root);mesh('box','cream',0,1.3,0,.82,.3,.62,0,0,0,root);mesh('box','darkMetal',0,.98,.27,.43,.24,.035,0,0,0,root);mesh('cylinder','metal',.43,.58,0,.035,.7,.035,0,0,-.15,root);mesh('box','gold',.48,.98,0,.1,.27,.12,0,0,.3,root);mesh('cylinder','metal',-.65,1.1,0,.035,2.2,.035,0,0,0,root);root.add(label('BIER-TANKE · 150 M$',0,2.35,0,3.5,'#fff0c0','#a36a44'));this.entityGroup.add(root);this.station=root;
+      const root=new THREE.Group();root.position.set(13.3,.12,4.5);root.userData.service='beer';mesh('box','red',0,.6,0,.66,1.2,.5,0,0,0,root);mesh('box','cream',0,1.3,0,.82,.3,.62,0,0,0,root);mesh('box','darkMetal',0,.98,.27,.43,.24,.035,0,0,0,root);mesh('cylinder','metal',.43,.58,0,.035,.7,.035,0,0,-.15,root);mesh('box','gold',.48,.98,0,.1,.27,.12,0,0,.3,root);mesh('cylinder','metal',-.65,1.1,0,.035,2.2,.035,0,0,0,root);this.entityGroup.add(root);this.station=root;
     }
     this.bottleBody=new THREE.InstancedMesh(shapes.cylinder,material('glass'),20);this.bottleNecks=new THREE.InstancedMesh(shapes.cylinder,material('glass'),20);this.bottleCaps=new THREE.InstancedMesh(shapes.cylinder,material('gold'),20);this.bottleLabels=new THREE.InstancedMesh(shapes.cylinder,material('cream'),20);
     for(const model of [this.bottleBody,this.bottleNecks,this.bottleCaps,this.bottleLabels]){model.castShadow=true;model.receiveShadow=true;model.instanceMatrix.setUsage(THREE.DynamicDrawUsage);this.staticGroup.add(model);}
@@ -138,12 +138,12 @@ export class GardenScene {
       for(const [model,y,sx,sy,sz] of [[this.bottleBody,.9,.125,.61,.125],[this.bottleNecks,1.27,.06,.17,.06],[this.bottleCaps,1.37,.072,.035,.072],[this.bottleLabels,.92,.128,.15,.128]]){dummy.position.set(x,y,z);dummy.scale.set(sx*show,sy*show,sz*show);dummy.updateMatrix();model.setMatrixAt(i,dummy.matrix);}
     }
     for(const m of [this.bottleBody,this.bottleNecks,this.bottleCaps,this.bottleLabels])m.instanceMatrix.needsUpdate=true;
-    if(this.beerLabel){this.staticGroup.remove(this.beerLabel);this.beerLabel.material?.dispose();}this.beerLabel=label(count+' / 20 FLASCHEN',.5,1.72,.5,2.3,count<6?'#fff3d0':'#284b37',count<6?'#a25b41':'#faf0cc');this.staticGroup.add(this.beerLabel);
+
   }
   updateAssignments(state){
     const key=JSON.stringify([state.assignments,state.players.map(p=>[p.id,p.role])]);if(key===this.assignmentKey)return;this.assignmentKey=key;
     for(const item of this.areaLabels){this.entityGroup.remove(item);item.traverse(n=>{if(n.isMesh&&!Object.values(shapes).includes(n.geometry))n.geometry?.dispose();if(n.isSprite)n.material.dispose();});}this.areaLabels=[];
-    for(const b of state.biomes){const index=state.players.findIndex(p=>p.id===state.assignments[b.id]),owner=state.players[index];const group=new THREE.Group();group.position.set(wx(b.x+.35),groundHeight(b.x+.35,b.y+b.h-.2,state),wz(b.y+b.h-.2));mesh('cylinder','woodDark',0,.34,0,.025,.68,.025,0,0,0,group);mesh('box',COLOR_PLAYERS[Math.max(0,index)],.18,.57,0,.36,.22,.025,0,0,0,group);group.add(label(b.name.toUpperCase()+' · '+(owner?.role||'FAMILIENBEET'),b.w/2-.35,.43,.05,Math.min(4.3,b.w-.2),'#35513b','#f3e6c9e8'));this.entityGroup.add(group);this.areaLabels.push(group);}
+    for(const b of state.biomes){const index=state.players.findIndex(p=>p.id===state.assignments[b.id]),owner=state.players[index];const group=new THREE.Group();group.position.set(wx(b.x+.35),groundHeight(b.x+.35,b.y+b.h-.2,state),wz(b.y+b.h-.2));mesh('cylinder','woodDark',0,.34,0,.025,.68,.025,0,0,0,group);mesh('box',COLOR_PLAYERS[Math.max(0,index)],.18,.57,0,.36,.22,.025,0,0,0,group);this.entityGroup.add(group);this.areaLabels.push(group);}
   }
   makeTower(t){
     const root=new THREE.Group(),body=new THREE.Group();root.add(body);let rotor=null;
@@ -217,7 +217,7 @@ export class GardenScene {
     const collapses=state.collapsed.map(c=>({...c,id:c.x+','+c.y}));this.syncMap(this.collapseModels,collapses,function(c){const root=new THREE.Group();root.position.set(wx(c.x+.5),groundHeight(c.x+.5,c.y+.5,this.currentState),wz(c.y+.5));mesh('cylinder','earthDark',0,.03,0,.4,.04,.36,0,0,0,root);mesh('box','woodLight',0,.11,0,.75,.045,.09,0,.65,0,root);mesh('box','wood',0,.13,0,.75,.045,.09,0,-.65,0,root);this.entityGroup.add(root);return {root};},()=>{});
     if(this.resultPhase!==state.phase){
       this.resultPhase=state.phase;if(this.resultLabel){this.scene.remove(this.resultLabel);this.resultLabel.material?.dispose();}this.resultLabel=null;
-      const text={lobby:'FREYSE · GARTENWACHE',won:'SIEG FÜR DIE FAMILIE!',lost:state.bottles===0?'GENERAL QUIETSCH HAT DAS BIER!':'DER RASEN BRAUCHT URLAUB.'}[state.phase];
+      const text={won:'SIEG FÜR DIE FAMILIE!',lost:state.bottles===0?'GENERAL QUIETSCH HAT DAS BIER!':'DER RASEN BRAUCHT URLAUB.'}[state.phase];
       if(text){this.resultLabel=label(text,0,3.4,0,7,'#fff0bf','#2d4d3be8');this.scene.add(this.resultLabel);}
     }
     this.updateEffects(state,view.eventSeen,camera,time);this.updateIndicators(state,view,time);
@@ -304,17 +304,21 @@ export class GardenScene {
 export class GardenWorld {
   constructor(canvas){
     this.canvas=canvas;this.board=new GardenScene();this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.8));this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.07;this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.renderer.debug.onShaderError=()=>{throw new Error('Der Browser konnte den 3D-Shader nicht starten.');};this.hasRendered=false;
-    this.camera=new THREE.PerspectiveCamera(42,1.5,.1,180);this.azimuth=.57;this.zoomFactor=1;this.cameraRevision=0;this.width=0;this.height=0;this.ready=true;this.disabled=false;this.raycaster=new THREE.Raycaster();this.plane=new THREE.Plane(new THREE.Vector3(0,1,0),-.05);this.updateCamera();this.resize();
+    this.camera=new THREE.PerspectiveCamera(42,1.5,.1,180);this.azimuth=.25;this.zoomFactor=1;this.cameraRevision=0;this.width=0;this.height=0;this.ready=true;this.disabled=false;this.raycaster=new THREE.Raycaster();this.plane=new THREE.Plane(new THREE.Vector3(0,1,0),-.05);this.updateCamera();this.resize();
   }
   updateCamera(){
-    const angle=57*Math.PI/180;this.camera.aspect=(this.width||1200)/(this.height||800);this.camera.updateProjectionMatrix();
-    const direction=new THREE.Vector3(Math.sin(this.azimuth)*Math.cos(angle),Math.sin(angle),Math.cos(this.azimuth)*Math.cos(angle));let distance=34;
-    for(let i=0;i<8;i++){
-      this.camera.position.copy(direction).multiplyScalar(distance).add(new THREE.Vector3(0,.4,0));this.camera.lookAt(0,.4,0);this.camera.updateMatrixWorld(true);
-      const points=[];for(const x of [-13.2,14.6])for(const y of [-1.5,4])for(const z of [-11.3,9.4])points.push(new THREE.Vector3(x,y,z).project(this.camera));
-      const span=Math.max(...points.flatMap(p=>[Math.abs(p.x),Math.abs(p.y)]));if(span<=.94)break;distance*=span/.93;
+    const angle=67*Math.PI/180;this.camera.aspect=(this.width||1200)/(this.height||800);this.camera.updateProjectionMatrix();
+    const direction=new THREE.Vector3(Math.sin(this.azimuth)*Math.cos(angle),Math.sin(angle),Math.cos(this.azimuth)*Math.cos(angle)),center=new THREE.Vector3(0,.4,0),bounds=[];
+    for(const x of [-12.7,12.7])for(const y of [-1.4,.4])for(const z of [-8.7,8.7])bounds.push(new THREE.Vector3(x,y,z));
+    for(const p of [[-10.7,3.3,-10.7],[-5.3,3.3,-10.7],[14.5,2.6,6.4],[14.5,0,2.6],[12.9,2.6,8.8]])bounds.push(new THREE.Vector3(...p));
+    let low=10,high=200;
+    // Binary fitting avoids perspective overshoot and preserves a 5% safety margin.
+    for(let i=0;i<28;i++){
+      const distance=(low+high)/2;this.camera.position.copy(direction).multiplyScalar(distance).add(center);this.camera.lookAt(center);this.camera.updateMatrixWorld(true);
+      const span=Math.max(...bounds.flatMap(v=>{const p=v.clone().project(this.camera);return [Math.abs(p.x),Math.abs(p.y)];}));
+      if(span>.94)low=distance;else high=distance;
     }
-    this.camera.position.copy(direction).multiplyScalar(distance/(this.zoomFactor||1)).add(new THREE.Vector3(0,.4,0));this.camera.lookAt(0,.4,0);this.camera.updateMatrixWorld(true);this.camera.updateProjectionMatrix();this.cameraRevision++;
+    this.camera.position.copy(direction).multiplyScalar(high/(this.zoomFactor||1)).add(center);this.camera.lookAt(center);this.camera.updateMatrixWorld(true);this.cameraRevision++;
   }
   resize(){const rect=this.canvas.getBoundingClientRect();if(rect.width===this.width&&rect.height===this.height)return;this.width=rect.width;this.height=rect.height;this.renderer.setSize(this.width,this.height,false);this.updateCamera();}
   projectPoint(x,y,height=.1){const v=new THREE.Vector3(wx(x),groundHeight(x,y,this.board.currentState)+height,wz(y)).project(this.camera);return {x:(v.x+1)/2*this.width,y:(1-v.y)/2*this.height};}
@@ -342,7 +346,7 @@ export class GardenWorld {
     }
   }
   rotate(direction){this.azimuth+=direction*Math.PI/12;this.updateCamera();}
-  reset(){this.azimuth=.57;this.zoomFactor=1;this.updateCamera();}
+  reset(){this.azimuth=.25;this.zoomFactor=1;this.updateCamera();}
   setQuality(high){this.renderer.shadowMap.enabled=high;this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,high?1.8:1.1));this.renderer.setSize(this.width,this.height,false);}
 }
 
@@ -351,7 +355,7 @@ if(typeof document!=='undefined'){
   try{
     const world=new GardenWorld(document.querySelector('#world3d'));window.gardenWorld=world;status.textContent='3D INITIALISIERT · BILD WIRD AUFGEBAUT';
     document.querySelector('#camera-near').onclick=()=>world.zoom(1);document.querySelector('#camera-far').onclick=()=>world.zoom(-1);document.querySelector('#camera-left').onclick=()=>world.rotate(-1);document.querySelector('#camera-right').onclick=()=>world.rotate(1);document.querySelector('#camera-reset').onclick=()=>world.reset();document.querySelector('#quality').onchange=e=>world.setQuality(e.target.value==='high');
-    document.querySelector('#viewmode').onchange=e=>{world.disabled=e.target.value==='2d';document.querySelector('#world3d').hidden=world.disabled;for(const id of ['camera-left','camera-right','camera-reset','camera-near','camera-far','quality'])document.getElementById(id).disabled=world.disabled;document.querySelector('#graphics-warning').hidden=!world.disabled;document.querySelector('#graphics-warning').textContent='Du siehst die 2D-Übersicht. Für die räumliche Welt oben 3D-Garten wählen.';status.textContent=world.disabled?'2D · TAKTISCHE ÜBERSICHT':'3D AKTIV · PERSPEKTIVISCHE VOGELKAMERA';};
+    document.querySelector('#viewmode').onchange=e=>{world.disabled=e.target.value==='2d';document.querySelector('#world3d').hidden=world.disabled;for(const id of ['camera-left','camera-right','camera-reset','camera-near','camera-far','quality'])document.getElementById(id).disabled=world.disabled;document.querySelector('#graphics-warning').hidden=true;document.querySelector('#graphics-warning').textContent='Du siehst die 2D-Übersicht. Für die räumliche Welt oben 3D-Garten wählen.';status.textContent=world.disabled?'2D · TAKTISCHE ÜBERSICHT':'3D AKTIV · PERSPEKTIVISCHE VOGELKAMERA';};
     world.canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();world.disabled=true;document.querySelector('#world3d').hidden=true;document.querySelector('#graphics-warning').hidden=false;document.querySelector('#graphics-warning').textContent='3D wurde vom Browser unterbrochen. Aktuell läuft nur die 2D-Ersatzansicht.';status.textContent='2D-ERSATZANSICHT · WEBGL UNTERBROCHEN';});
   }catch(error){document.querySelector('#world3d').hidden=true;document.querySelector('#viewmode').value='2d';document.querySelector('#viewmode').disabled=true;for(const id of ['camera-left','camera-right','camera-reset','camera-near','camera-far','quality'])document.getElementById(id).disabled=true;document.querySelector('#graphics-warning').hidden=false;document.querySelector('#graphics-warning').textContent='3D ist in diesem Browser nicht gestartet. Du siehst ausdrücklich nur die 2D-Ersatzansicht. Öffne die Spieladresse in einem aktuellen Safari, Chrome oder Firefox mit WebGL 2. Grund: '+error.message;status.textContent='2D-ERSATZANSICHT · WEBGL NICHT VERFÜGBAR';console.warn('3D-Ansicht nicht verfügbar:',error.message);}
 }
