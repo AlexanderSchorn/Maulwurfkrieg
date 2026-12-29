@@ -16,7 +16,10 @@ class SaveTests(unittest.TestCase):
             self.assertEqual(getattr(restored,name),getattr(g,name),name)
         before=restored.clock;restored.tick(100);self.assertEqual(restored.clock,before);self.assertTrue(restored.paused)
         restored.command(dict(action='resume',token=self.a['token']));restored.tick(.05);self.assertGreater(restored.clock,before)
-        self.assertNotIn('token',restored.public()['players'][0]);self.assertEqual(os.stat(self.path).st_mode&0o777,0o600)
+        self.assertNotIn('token',restored.public()['players'][0])
+        if os.name=='posix':self.assertEqual(os.stat(self.path).st_mode&0o777,0o600)
+    def test_umlauts_survive_roundtrip(self):
+        self.g.players[0]['name']='Jürgen Größe Í';self.assertTrue(self.store.save(self.g));self.assertEqual(self.store.load(Game).players[0]['name'],'Jürgen Größe Í')
     def test_rng_is_continued(self):
         self.store.save(self.g);expected=random.random();self.store.load(Game);self.assertEqual(random.random(),expected)
     def test_pause_host_only_and_no_spending(self):

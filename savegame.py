@@ -21,7 +21,8 @@ class GameStore:
         fd,name=tempfile.mkstemp(prefix='.'+path.name+'-',dir=str(path.parent))
         try:
             with os.fdopen(fd,'wb') as f:
-                os.fchmod(f.fileno(),0o600);f.write(data);f.flush();os.fsync(f.fileno())
+                if hasattr(os,'fchmod'):os.fchmod(f.fileno(),0o600)  # missing on Windows before Python 3.13
+                f.write(data);f.flush();os.fsync(f.fileno())
             os.replace(name,path)
             # Persist the directory entry when supported.
             try:
@@ -41,7 +42,7 @@ class GameStore:
     def decode(self,path,factory):
         if path.stat().st_size>16*1024*1024:raise ValueError('Spielstand ist zu groß.')
         def invalid(value):raise ValueError('Ungültige Zahl im Spielstand.')
-        blob=json.loads(path.read_text(),parse_constant=invalid)
+        blob=json.loads(path.read_text(encoding='utf-8'),parse_constant=invalid)
         if not isinstance(blob,dict) or blob.get('format')!=1:raise ValueError('Unbekanntes Spielstandformat.')
         candidate=factory();state=blob.get('game')
         if isinstance(state,dict):

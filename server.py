@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """FREYSE Gartenwache 3: authoritative LAN simulation, Python standard library only."""
-import argparse, heapq, json, math, random, secrets, signal, socket, threading, time
+import argparse, heapq, json, math, random, secrets, signal, socket, sys, threading, time
 from savegame import GameStore
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from pathlib import Path
@@ -465,6 +465,9 @@ class Handler(BaseHTTPRequestHandler):
         except (ValueError,TypeError,KeyError) as e:self.reply(400,{'error':str(e)})
 def main():
     global game,store
+    # Windows code pages cannot encode the emoji when output is redirected.
+    for stream in (sys.stdout,sys.stderr):
+        if hasattr(stream,'reconfigure'):stream.reconfigure(errors='replace')
     parser=argparse.ArgumentParser();parser.add_argument('--port',type=int,default=8883);parser.add_argument('--save-file',type=Path,default=Path(__file__).parent/'data'/'game-state.json');args=parser.parse_args()
     store=GameStore(args.save_file)
     try:

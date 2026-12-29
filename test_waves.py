@@ -31,7 +31,7 @@ class WaveSettingTests(unittest.TestCase):
         self.act('waves',count=12)
         with tempfile.TemporaryDirectory() as folder:
             store=GameStore(Path(folder)/'game.json');self.assertTrue(store.save(self.g));loaded=store.load(Game);self.assertEqual(loaded.total_waves,12)
-            blob=json.loads(store.path.read_text());blob['game'].pop('total_waves');blob['game'].pop('revision');store.path.write_text(json.dumps(blob));self.assertEqual(store.load(Game).total_waves,5)
+            blob=json.loads(store.path.read_text(encoding='utf-8'));blob['game'].pop('total_waves');blob['game'].pop('revision');store.path.write_text(json.dumps(blob));self.assertEqual(store.load(Game).total_waves,5)
         self.g.reset();self.assertEqual(self.g.total_waves,12)
     def test_catalog_names_keep_existing_ids(self):
         self.assertEqual(CATALOG['gnome']['name'],'Selbstschussfalle');self.assertEqual(CATALOG['net']['name'],'Zangenfalle');self.assertEqual(CATALOG['bell']['name'],'Schlagfalle')
