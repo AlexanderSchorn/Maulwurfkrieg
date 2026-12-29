@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
 import * as THREE from './public/vendor/three.module.min.js';
-import {GardenScene,GardenWorld,groundHeight} from './public/world3d.js';
+import {GardenScene,GardenWorld,groundHeight,defaultViewSettings} from './public/world3d.js';
+assert.equal(defaultViewSettings().mode,'2d');const tvDefault=defaultViewSettings(true);assert.equal(tvDefault.mode,'3d');assert.equal(tvDefault.zoom,1+2*.08);assert.equal(tvDefault.azimuth,.25-Math.PI/12);
 const cwd=fileURLToPath(new URL('.',import.meta.url));
 const python=`import json
 from server import Game

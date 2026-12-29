@@ -2,7 +2,7 @@
 (function(){
   if(window.gardenMaster)return;
   const $=s=>document.querySelector(s),el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
-  document.body.classList.add('player-mode');
+  document.body.classList.add('player-mode');$('#viewmode').value='2d';
   const header=$('header'),side=$('.toolbox'),actions=el('div',undefined,'player-actions');
   const arsenal=el('button','Abwehr ausblenden','hud-button'),settings=el('button','Einstellungen','hud-button');
   arsenal.id='arsenal-toggle';arsenal.setAttribute('aria-controls','player-arsenal');arsenal.setAttribute('aria-expanded','true');side.id='player-arsenal';side.setAttribute('aria-label','Abwehr und Gartenpflege');settings.id='settings-open';settings.setAttribute('aria-haspopup','dialog');actions.append(arsenal,settings);header.append(actions);
@@ -17,7 +17,7 @@
   // Only one auxiliary section opens at a time; the weapon list keeps the remaining height.
   services.addEventListener('toggle',()=>{if(services.open)finance.open=false;});finance.addEventListener('toggle',()=>{if(finance.open)services.open=false;});
   const viewSwitch=el('div',undefined,'quick-view');viewSwitch.setAttribute('role','group');viewSwitch.setAttribute('aria-label','Spielfeldansicht');
-  const viewButtons=['3d','2d'].map(value=>{const b=el('button',value==='3d'?'3D':'2D');b.setAttribute('aria-pressed',String(value==='3d'));b.onclick=()=>{const select=$('#viewmode');if(select.disabled)return;select.value=value;select.onchange?.({target:select});refreshView();};viewSwitch.append(b);return b;});
+  const viewButtons=['3d','2d'].map(value=>{const b=el('button',value==='3d'?'3D':'2D');b.setAttribute('aria-pressed',String(value===$('#viewmode').value));b.onclick=()=>{const select=$('#viewmode');if(select.disabled)return;select.value=value;select.onchange?.({target:select});refreshView();};viewSwitch.append(b);return b;});
   function refreshView(){const select=$('#viewmode');viewButtons.forEach((b,i)=>{b.setAttribute('aria-pressed',String(select.value===(i===0?'3d':'2d')));b.disabled=select.disabled;});}
   $('.world-toolbar').querySelector('div').append(viewSwitch);
   const dialog=el('dialog',undefined,'settings-dialog');dialog.id='settings-dialog';dialog.setAttribute('aria-labelledby','settings-title');

@@ -1,3 +1,9 @@
+## Standardansichten
+
+Die Spieleransicht startet in **2D**. Die TV-Masteransicht startet **kompakt in 3D**, mit **zwei Zoomschritten näher** und **einem Drehschritt nach links** gegenüber der ursprünglichen Ausgangskamera. Kamera zurücksetzen stellt im jeweiligen Modus dessen Ausgangskamera wieder her. Alle Ansichten bleiben direkt umschaltbar; „Alle Statistiken“ erweitert die zunächst kompakte TV-Anzeige.
+
+Die Vorgaben gelten beim Neuladen der jeweiligen Seite; kein Serverneustart erforderlich.
+
 ## Kronkorken als Spielwährung
 
 Kasse, Werkzeugpreise, Investitionen, Nachschub, Upgrades und Fehlermeldungen verwenden jetzt **Kronkorken**. Die Beträge bleiben unverändert; beispielsweise kostet der Spaten weiterhin 50, jetzt als 50 Kronkorken. Einsatzmarken bleiben die begrenzte Finanzierungsressource und werden zum eingestellten Faktor in Kronkorken umgerechnet.

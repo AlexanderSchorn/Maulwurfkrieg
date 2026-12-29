@@ -1,7 +1,7 @@
 /* Public read-only broadcast view. No player token, join or command requests. */
 (function(){
   if(location.pathname!=='/master'&&!new URLSearchParams(location.search).has('master'))return;
-  document.body.classList.add('master-mode');document.title='FREYSE · Gartenfront LIVE';
+  document.body.classList.add('master-mode');document.body.classList.add('master-compact');document.querySelector('#viewmode').value='3d';document.title='FREYSE · Gartenfront LIVE';
   const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=(window.gardenCurrency||String)(text);if(cls)n.className=cls;return n;};
   const panel=(name)=>{const n=el('section',undefined,'tv-panel');n.append(el('h2',name));return n;};
   const side=el('aside',undefined,'tv-side'),combat=panel('FEINDLAGE'),crate=panel('KEIN BIER DEN WÜHLERN'),areas=panel('GARTENREVIERE');
@@ -10,11 +10,11 @@
   const zones=el('div');areas.append(zones);side.append(combat,crate,areas);document.querySelector('.game-body').append(side);
   const roster=el('section',undefined,'tv-roster');document.querySelector('.game-shell').append(roster);
   const ticker=el('section',undefined,'tv-ticker'),headline=el('strong','Warte auf Lagebericht …'),history=el('div');ticker.append(headline,history);document.querySelector('main').append(ticker);
-  const controls=el('div',undefined,'tv-controls'),full=el('button','Vollbild'),hud=el('button','Kompakte Anzeige');
+  const controls=el('div',undefined,'tv-controls'),full=el('button','Vollbild'),hud=el('button','Alle Statistiken');hud.setAttribute('aria-pressed','true');
   controls.append(full,hud);document.querySelector('header').append(controls);
   full.onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch(e){headline.textContent='Vollbild ist hier nicht verfügbar. Im Browser den Vollbildmodus wählen.';}};
   document.addEventListener('fullscreenchange',()=>full.textContent=document.fullscreenElement?'Vollbild verlassen':'Vollbild');
-  hud.onclick=()=>{const compact=document.body.classList.toggle('master-compact');hud.textContent=compact?'Alle Statistiken':'Kompakte Anzeige';};
+  hud.onclick=()=>{const compact=document.body.classList.toggle('master-compact');hud.textContent=compact?'Alle Statistiken':'Kompakte Anzeige';hud.setAttribute('aria-pressed',String(compact));};
   const stale=el('div','VERBINDUNG UNTERBROCHEN · Letzter Stand wird angezeigt','tv-stale');stale.hidden=true;stale.setAttribute('role','alert');document.body.append(stale);
   const phases={lobby:'FAMILIE SAMMELN',break:'BAUPHASE',wave:'ANGRIFF LÄUFT',won:'GARTEN GERETTET',lost:'GARTEN ÜBERRANNT'};
   let lastLog='',lastClock=0,lastPhase='',lastReceipt=0,waveKey='',waveTotal=0;const logs=[];

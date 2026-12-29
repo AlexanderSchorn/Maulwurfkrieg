@@ -18,6 +18,7 @@ function makeDocument(){const root=new Element('root'),stack=[root];const html=f
 let doc=makeDocument();const original={};for(const id of ['audio','volume','viewmode','quality','tunnelview','factorform','players','assignments','help','leave','investment','buildtools','caretools','garden'])original[id]=doc.querySelector('#'+id);
 const window={innerHeight:900,matchMedia:()=>({matches:false}),addEventListener(){}};
 vm.runInNewContext(fs.readFileSync(__dirname+'/public/player-ui.js','utf8'),{document:doc,window});
+assert.equal(original.viewmode.value,'2d');
 for(const [id,node]of Object.entries(original))assert.equal(doc.querySelector('#'+id),node,'Control identity retained: '+id);
 assert.equal(original.buildtools.parentElement.id,'weapon-scroll');assert.equal(original.caretools.parentElement.id,'weapon-scroll');
 assert.equal(original.volume.parentElement.parentElement.id,'settings-page-audio');assert.equal(original.viewmode.parentElement.parentElement.id,'settings-page-graphics');assert.equal(original.factorform.parentElement.id,'settings-page-beds');

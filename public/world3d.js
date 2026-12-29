@@ -317,10 +317,12 @@ export class GardenScene {
   }
 }
 
+export function defaultViewSettings(master=false){return {mode:master?'3d':'2d',zoom:master?1+2*.08:1,azimuth:.25-(master?Math.PI/12:0)};}
+
 export class GardenWorld {
   constructor(canvas){
     this.canvas=canvas;this.board=new GardenScene();this.renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true,powerPreference:'high-performance'});this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,1.8));this.renderer.outputColorSpace=THREE.SRGBColorSpace;this.renderer.toneMapping=THREE.ACESFilmicToneMapping;this.renderer.toneMappingExposure=1.07;this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;this.renderer.debug.onShaderError=()=>{throw new Error('Der Browser konnte den 3D-Shader nicht starten.');};this.hasRendered=false;
-    this.camera=new THREE.PerspectiveCamera(42,1.5,.1,180);this.azimuth=.25;this.zoomFactor=1;this.cameraRevision=0;this.width=0;this.height=0;this.ready=true;this.disabled=false;this.raycaster=new THREE.Raycaster();this.plane=new THREE.Plane(new THREE.Vector3(0,1,0),-.05);this.updateCamera();this.resize();
+    this.camera=new THREE.PerspectiveCamera(42,1.5,.1,180);this.defaultView=defaultViewSettings(!!window.gardenMaster);this.azimuth=this.defaultView.azimuth;this.zoomFactor=this.defaultView.zoom;this.cameraRevision=0;this.width=0;this.height=0;this.ready=true;this.disabled=false;this.raycaster=new THREE.Raycaster();this.plane=new THREE.Plane(new THREE.Vector3(0,1,0),-.05);this.updateCamera();this.resize();
   }
   updateCamera(){
     const angle=67*Math.PI/180;this.camera.aspect=(this.width||1200)/(this.height||800);this.camera.updateProjectionMatrix();
@@ -362,7 +364,7 @@ export class GardenWorld {
     }
   }
   rotate(direction){this.azimuth+=direction*Math.PI/12;this.updateCamera();}
-  reset(){this.azimuth=.25;this.zoomFactor=1;this.updateCamera();}
+  reset(){const preset=this.defaultView||defaultViewSettings();this.azimuth=preset.azimuth;this.zoomFactor=preset.zoom;this.updateCamera();}
   setQuality(high){this.renderer.shadowMap.enabled=high;this.renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,high?1.8:1.1));this.renderer.setSize(this.width,this.height,false);}
 }
 
@@ -372,6 +374,7 @@ if(typeof document!=='undefined'){
     const world=new GardenWorld(document.querySelector('#world3d'));window.gardenWorld=world;status.textContent='3D INITIALISIERT · BILD WIRD AUFGEBAUT';
     document.querySelector('#camera-near').onclick=()=>world.zoom(1);document.querySelector('#camera-far').onclick=()=>world.zoom(-1);document.querySelector('#camera-left').onclick=()=>world.rotate(-1);document.querySelector('#camera-right').onclick=()=>world.rotate(1);document.querySelector('#camera-reset').onclick=()=>world.reset();document.querySelector('#quality').onchange=e=>world.setQuality(e.target.value==='high');
     document.querySelector('#viewmode').onchange=e=>{world.disabled=e.target.value==='2d';document.querySelector('#world3d').hidden=world.disabled;for(const id of ['camera-left','camera-right','camera-reset','camera-near','camera-far','quality'])document.getElementById(id).disabled=world.disabled;document.querySelector('#graphics-warning').hidden=true;document.querySelector('#graphics-warning').textContent='Du siehst die 2D-Übersicht. Für die räumliche Welt oben 3D-Garten wählen.';status.textContent=world.disabled?'2D · TAKTISCHE ÜBERSICHT':'3D AKTIV · PERSPEKTIVISCHE VOGELKAMERA';};
+    document.querySelector('#viewmode').value=world.defaultView.mode;document.querySelector('#viewmode').onchange({target:document.querySelector('#viewmode')});
     world.canvas.addEventListener('webglcontextlost',event=>{event.preventDefault();world.disabled=true;document.querySelector('#world3d').hidden=true;document.querySelector('#graphics-warning').hidden=false;document.querySelector('#graphics-warning').textContent='3D wurde vom Browser unterbrochen. Aktuell läuft nur die 2D-Ersatzansicht.';status.textContent='2D-ERSATZANSICHT · WEBGL UNTERBROCHEN';});
   }catch(error){document.querySelector('#world3d').hidden=true;document.querySelector('#viewmode').value='2d';document.querySelector('#viewmode').disabled=true;for(const id of ['camera-left','camera-right','camera-reset','camera-near','camera-far','quality'])document.getElementById(id).disabled=true;document.querySelector('#graphics-warning').hidden=false;document.querySelector('#graphics-warning').textContent='3D ist in diesem Browser nicht gestartet. Du siehst ausdrücklich nur die 2D-Ersatzansicht. Öffne die Spieladresse in einem aktuellen Safari, Chrome oder Firefox mit WebGL 2. Grund: '+error.message;status.textContent='2D-ERSATZANSICHT · WEBGL NICHT VERFÜGBAR';console.warn('3D-Ansicht nicht verfügbar:',error.message);}
 }

@@ -43,7 +43,7 @@ vm.runInContext(fs.readFileSync(__dirname+'/public/master.js','utf8'),sandbox);
 vm.runInContext(fs.readFileSync(__dirname+'/public/app.js','utf8'),sandbox);
 (async()=>{
  await new Promise(resolve=>setImmediate(resolve));
- assert(document.body.className.includes('master-mode'));
+ assert(document.body.className.includes('master-mode'));assert(document.body.className.includes('master-compact'));assert.equal(ids.viewmode.value,'3d');const toggle=nodes.find(n=>n.attrs['aria-pressed']==='true'&&n.textContent==='Alle Statistiken');assert(toggle);toggle.onclick();assert(!document.body.className.includes('master-compact'));toggle.onclick();assert(document.body.className.includes('master-compact'));
  assert.equal(vm.runInContext('me',sandbox),null,'Viewer must not adopt stored player identity');
  assert.equal(vm.runInContext('token',sandbox),null);
  await vm.runInContext("act('reset')",sandbox);
