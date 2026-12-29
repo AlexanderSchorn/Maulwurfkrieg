@@ -1,3 +1,9 @@
+## Kronkorken als Spielwährung
+
+Kasse, Werkzeugpreise, Investitionen, Nachschub, Upgrades und Fehlermeldungen verwenden jetzt **Kronkorken**. Die Beträge bleiben unverändert; beispielsweise kostet der Spaten weiterhin 50, jetzt als 50 Kronkorken. Einsatzmarken bleiben die begrenzte Finanzierungsressource und werden zum eingestellten Faktor in Kronkorken umgerechnet.
+
+Die Oberfläche übersetzt auch alte Währungsangaben aus älteren Serverantworten und gespeicherten Meldungen. Speicherdaten und ihre Zahlenwerte werden dafür nicht umgerechnet. Preise in der Waffenliste dürfen auf eine zusätzliche Zeile umbrechen, damit längere Währungsnamen keine Namen überdecken.
+
 ## Strategische Angriffsmuster und diagonale Wege
 
 Die Maulwürfe können ober- und unterirdisch diagonal zwischen benachbarten Feldern wechseln. Unterirdisch müssen beide Endpunkte zum Tunnelnetz gehören; eine gesperrte Tunnelecke darf nicht diagonal umgangen werden. Grabspuren zeigen tatsächlich zurückgelegte gerade und diagonale Abschnitte.
@@ -149,8 +155,8 @@ Aktuelle Desktop-Versionen von Safari, Firefox und Chrome mit **WebGL 2** sind v
 
 ## Die ersten zwei Minuten
 
-1. Der Gastgeber kann in der Lobby den Umtauschfaktor einstellen: **5–25 M$ pro Marke**, Standard 10.
-2. Die gemeinsame Kasse startet bei **0 M$**, jede Person besitzt **50 begrenzte Einsatzmarken**. Eine ganze Anzahl über „Investieren“ in Maulwurfdollars umwandeln.
+1. Der Gastgeber kann in der Lobby den Umtauschfaktor einstellen: **5–25 Kronkorken pro Marke**, Standard 10.
+2. Die gemeinsame Kasse startet bei **0 Kronkorken**, jede Person besitzt **50 begrenzte Einsatzmarken**. Eine ganze Anzahl über „Investieren“ in Kronkorken umwandeln.
 3. Der Rasen ist Gemeinschaftsfläche: Hier dürfen alle bauen, verbessern und reparieren. Nur Gemüse-, Rosen-, Blumen- und Obstbereiche haben feste Zuständigkeiten. Der Gastgeber teilt sie in der Lobby über die Auswahlfelder zu; ihre Namen stehen direkt im Beet. **Sonar unten und Selbstschussfallee oben kombinieren.** Ein Sprenger oder Netz gibt ihnen mehr Zeit. Baut nicht ausschließlich an den Außenrändern: Die Maulwürfe wollen zum Kasten in der Mitte.
 4. Erst bauen, dann gibt der Gastgeber Welle 1 frei. Es bleiben sechs Sekunden Vorwarnzeit. Weitere Einstiegspunkte werden kurz vor dem Auftauchen markiert.
 5. Während der Welle darf weiter gebaut, verbessert, investiert und repariert werden.
@@ -169,9 +175,9 @@ Nach einiger Zeit tauchen sie auf. Ein sichtbarer, aufgeworfener Hügel verursac
 | Obstgarten | 8 % langsamer | 2 Gartenleben |
 | Rosengarten | 15 % langsamer | 3 Gartenleben |
 
-**Gartenpflege → Hügel reparieren:** 15 M$. Einen Hügel auf dem Gemeinschaftsrasen oder im zugeteilten Beet direkt anklicken. Stellt dessen dokumentierten Schaden wieder her und beseitigt ihn. Mehrere Hügel auf einem Feld sind ausgeschlossen; es gibt keinen gestapelten Schaden. Gestohlene Flaschen werden nicht zurückgegeben.
+**Gartenpflege → Hügel reparieren:** 15 Kronkorken. Einen Hügel auf dem Gemeinschaftsrasen oder im zugeteilten Beet direkt anklicken. Stellt dessen dokumentierten Schaden wieder her und beseitigt ihn. Mehrere Hügel auf einem Feld sind ausgeschlossen; es gibt keinen gestapelten Schaden. Gestohlene Flaschen werden nicht zurückgegeben.
 
-**Gartenpflege → Minibagger · Tunnel umgraben:** 30 M$. Einen Tunnelknoten auf dem Gemeinschaftsrasen oder im zugeteilten Beet anklicken. Er bleibt 20 Sekunden gesperrt; Gegner planen ihre Wege neu. Geotextil versiegelt einen Knoten länger, bis es durchgegraben wurde. Ist kein unterirdischer Umweg frei, können Gegner an der Blockade warten bzw. sie durchgraben. Oberirdische Gegner werden von unterirdischen Sperren nicht angehalten.
+**Gartenpflege → Minibagger · Tunnel umgraben:** 30 Kronkorken. Einen Tunnelknoten auf dem Gemeinschaftsrasen oder im zugeteilten Beet anklicken. Er bleibt 20 Sekunden gesperrt; Gegner planen ihre Wege neu. Geotextil versiegelt einen Knoten länger, bis es durchgegraben wurde. Ist kein unterirdischer Umweg frei, können Gegner an der Blockade warten bzw. sie durchgraben. Oberirdische Gegner werden von unterirdischen Sperren nicht angehalten.
 
 ## Sanfter Einstieg und Wellenkurve
 
@@ -181,13 +187,13 @@ Ein automatisierter Vergleich mit 50 Zufallsstarts und einer Kombination aus vie
 
 ## Tankstelle: Flaschen nachkaufen
 
-**150 M$ pro Flasche**, ausschließlich aus der Spielkasse. Über „Tankstelle“ in der Werkzeugleiste oder durch Anklicken der 3D-Zapfsäule außerhalb des Gartens wird genau eine Flasche nachgekauft. Der Kasten fasst maximal 20. Käufe sind nur in einer laufenden Runde möglich, auch während der Baupause. Bei leerem Kasten und bereits verlorener Runde kann der Kauf sie nicht nachträglich retten.
+**150 Kronkorken pro Flasche**, ausschließlich aus der Spielkasse. Über „Tankstelle“ in der Werkzeugleiste oder durch Anklicken der 3D-Zapfsäule außerhalb des Gartens wird genau eine Flasche nachgekauft. Der Kasten fasst maximal 20. Käufe sind nur in einer laufenden Runde möglich, auch während der Baupause. Bei leerem Kasten und bereits verlorener Runde kann der Kauf sie nicht nachträglich retten.
 
 Nachkaufen stellt keine Gartenleben wieder her und entfernt keine angekündigten Rückkehrer. Es gibt keine Umrechnung aus tatsächlichen Schlucken oder Konsumvorgaben.
 
 ## Interaktive Spaten
 
-**50 M$ für acht Kampfsekunden**, maximal ein Hiebversuch pro Spielsekunde.
+**50 Kronkorken für acht Kampfsekunden**, maximal ein Hiebversuch pro Spielsekunde.
 
 1. Sobald oberirdische Maulwürfe angreifen, „Spaten kaufen“ drücken.
 2. Die Spaten ist direkt ausgewählt. Gezielt auf einen **oberirdischen** Maulwurf klicken. In 3D wird der sichtbare Körper ausgewählt; ein Goldring markiert das Ziel.
@@ -201,16 +207,16 @@ Die Aktion ist in allen Beeten erlaubt, auch um anderen zu helfen. Sie zählt al
 
 | Mittel | Kosten | Zielebene und Wirkung |
 | --- | --- | --- |
-| Vibrationsgerät | 35 M$ | Nur unterirdisch. Einzelzielschaden, 82 % Trefferchance. |
-| Pferdehaar | 20 M$ | Nur unterirdisch. Schickt einen Gegner kurz rückwärts; wechselhafte Wirkung. Hält 40 Sekunden. |
-| Geotextil · Meterware | 25 M$ pro Feld | Mit gedrückter Maustaste eine gerade Reihe aus 1–5 Feldern ziehen. Vier Spielsekunden Bauzeit; zwingt unterirdisch zu Umwegen. |
-| Selbstschussfalle | 45 M$ | Nur oberirdisch. Präzise Einzelzieltreffer. |
-| Störgerät | 40 M$ | Nur oberirdisch. Verlangsamt alle Ziele im Radius auf 40 % ihrer Geschwindigkeit. |
-| Zangenfalle | 50 M$ | Nur oberirdisch. Hält ein Ziel zwei Sekunden fest und verursacht Schaden. |
-| Vergrämungsmittel | 55 M$ | Trifft unterirdische Gegner und zwingt sie fünf Sekunden an die Oberfläche. Rein fiktiver Comic-Effekt. Das Auftauchen kann einen Hügel verursachen: bewusst mit oberirdischer Abwehr kombinieren. |
-| Schlagfalle | 60 M$ | In angekündigten Rückkehrer-Wellen verfügbar. Trifft betrunkene Spezialgegner auf beiden Ebenen, stoppt ihre besondere Fähigkeit und hält sie kurz fest. Hält 50 Sekunden. |
+| Vibrationsgerät | 35 Kronkorken | Nur unterirdisch. Einzelzielschaden, 82 % Trefferchance. |
+| Pferdehaar | 20 Kronkorken | Nur unterirdisch. Schickt einen Gegner kurz rückwärts; wechselhafte Wirkung. Hält 40 Sekunden. |
+| Geotextil · Meterware | 25 Kronkorken pro Feld | Mit gedrückter Maustaste eine gerade Reihe aus 1–5 Feldern ziehen. Vier Spielsekunden Bauzeit; zwingt unterirdisch zu Umwegen. |
+| Selbstschussfalle | 45 Kronkorken | Nur oberirdisch. Präzise Einzelzieltreffer. |
+| Störgerät | 40 Kronkorken | Nur oberirdisch. Verlangsamt alle Ziele im Radius auf 40 % ihrer Geschwindigkeit. |
+| Zangenfalle | 50 Kronkorken | Nur oberirdisch. Hält ein Ziel zwei Sekunden fest und verursacht Schaden. |
+| Vergrämungsmittel | 55 Kronkorken | Trifft unterirdische Gegner und zwingt sie fünf Sekunden an die Oberfläche. Rein fiktiver Comic-Effekt. Das Auftauchen kann einen Hügel verursachen: bewusst mit oberirdischer Abwehr kombinieren. |
+| Schlagfalle | 60 Kronkorken | In angekündigten Rückkehrer-Wellen verfügbar. Trifft betrunkene Spezialgegner auf beiden Ebenen, stoppt ihre besondere Fähigkeit und hält sie kurz fest. Hält 50 Sekunden. |
 
-**Upgrades:** Mouseover zeigt Preise und Wirkung. **Mit der Maus über eine Anlage fahren:** Direkt an ihr öffnet sich ein ringförmiges Menü mit den zwei Upgrade-Optionen, Zielstufe und Preis. Ein Kontextfenster erklärt beide Optionen mit ihren aktuellen und neuen Werten. Eine Option auswählen und dann ausdrücklich **„Für … M$ ausbauen“** drücken. Das Auswählen oder Überfahren allein gibt kein Geld aus. Auch die rechte Werkzeugleiste führt zunächst zu dieser Bestätigung. Alternativ bleiben die ausführlichen Optionen nach einem Kartenklick rechts verfügbar. Escape oder × schließt den Ring. Auf dem Gemeinschaftsrasen dürfen alle Anlagen verbessern; im Beet nur die zugeteilte Person. Kein automatischer Kauf durch den Kartenklick. Stufe 2 kostet 30 M$, Stufe 3 kostet 60 M$. Auswahlmöglichkeiten unterscheiden sich je Werkzeug: zum Beispiel Reichweite oder Schaden, stärkere Versiegelung oder Schnellbau, größere Regenfläche oder längere Verlangsamung.
+**Upgrades:** Mouseover zeigt Preise und Wirkung. **Mit der Maus über eine Anlage fahren:** Direkt an ihr öffnet sich ein ringförmiges Menü mit den zwei Upgrade-Optionen, Zielstufe und Preis. Ein Kontextfenster erklärt beide Optionen mit ihren aktuellen und neuen Werten. Eine Option auswählen und dann ausdrücklich **„Für … Kronkorken ausbauen“** drücken. Das Auswählen oder Überfahren allein gibt kein Geld aus. Auch die rechte Werkzeugleiste führt zunächst zu dieser Bestätigung. Alternativ bleiben die ausführlichen Optionen nach einem Kartenklick rechts verfügbar. Escape oder × schließt den Ring. Auf dem Gemeinschaftsrasen dürfen alle Anlagen verbessern; im Beet nur die zugeteilte Person. Kein automatischer Kauf durch den Kartenklick. Stufe 2 kostet 30 Kronkorken, Stufe 3 kostet 60 Kronkorken. Auswahlmöglichkeiten unterscheiden sich je Werkzeug: zum Beispiel Reichweite oder Schaden, stärkere Versiegelung oder Schnellbau, größere Regenfläche oder längere Verlangsamung.
 
 Pferdehaar und Klingel laufen nach ihrer angezeigten Zeit aus. **In der Planungsphase steht die Spielzeit still:** Pferdehaar, Klingel, Baubeginn, Einsturzfristen und Hilfe-Abklingzeit laufen erst während der nächsten Welle weiter. Die sechs Sekunden Vorwarnzeit nach der Freigabe zählen bereits als Spielzeit. Nur die ausdrücklich angebotene Laufzeitverbesserung verlängert diese Dauer. Die Luftebene bleibt eine spätere Erweiterung; diese Version konzentriert sich auf Untergrund und Oberfläche.
 
@@ -233,8 +239,8 @@ Die Schlagfalle schaltet diese Spezialfähigkeiten aus. Sprenger, Netze und die 
 
 - **Familie gewinnt:** fünf Hauptwellen und gegebenenfalls das Nachspiel überstanden; mindestens ein Gartenleben und eine Flasche übrig.
 - **Maulwürfe gewinnen sofort:** Gartenleben bei null **oder** Bierkasten leer.
-- Abgewehrter normaler Gegner: **8 M$**, betrunkener Rückkehrer: **10 M$** für die gemeinsame Kasse.
-- Jede bestandene Welle mit anschließender Baupause bringt **40 M$ pro Person** Bonus.
+- Abgewehrter normaler Gegner: **8 Kronkorken**, betrunkener Rückkehrer: **10 Kronkorken** für die gemeinsame Kasse.
+- Jede bestandene Welle mit anschließender Baupause bringt **40 Kronkorken pro Person** Bonus.
 - Ein anderes Familienmitglied kann man alle **25 Spielsekunden** unterstützen. Gegner auf dem Gemeinschaftsrasen und in dessen zugeteilten Beeten stehen drei Sekunden still.
 - Die Schlussauswertung vergibt humorvolle Titel wie Rasenretter, Nachbarschaftsheld, Sparfuchs und Gartenarchitekt.
 

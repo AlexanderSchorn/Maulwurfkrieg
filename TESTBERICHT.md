@@ -1,3 +1,7 @@
+## Währungsanzeige Kronkorken
+
+Alle sichtbaren Preis-/Kassentexte und Fehlermeldungen angepasst. Frontend-Test prüft zusätzlich die Umwandlung alter Serverbezeichnungen; vorhandene numerische Spielstände bleiben unverändert. Browserprüfung auf dem isolierten Testserver zeigt Kronkorken, den festen Spatenknopf und eine verständliche, schließbare Fehlermeldung. Screenshot unter outputs/Spaten-und-Fehlermeldung.jpg. Keine laufende Spielsitzung beendet.
+
 ## Angriffstaktiken und diagonale Fortbewegung
 
 Tests für diagonale Wege ober-/unterirdisch, keine Abkürzung durch gesperrte Tunnelecken, vier Richtungen in der Rekrutenwelle, zeitliche Vorwarnung, wechselnde spätere Manöver, gestaffelte Ablenkungs-/Hauptgruppen, Durchbruchsspezialisten, unterschiedliche gültige Pfade und Erhalt von Rollen/Wegpunkten beim Spawn. Bestehende Tests prüfen weiter 50 Rekrutenwellen ohne Flaschenverlust bei der ausgewogenen Referenzabwehr und Save/Load einer laufenden Welle. Die alten Nur-gerade-Annahmen der Pfad-/Spurtests sind auf benachbarte Diagonalfelder angepasst.
@@ -66,7 +70,7 @@ Perspektivische Vogelkamera statt orthografischer Projektion, höhere Beete und 
 
 Upgrades haben ein erklärendes Kontextfenster, aktuelle und neue Werte, sichtbare Anbauteile und eine ausdrückliche Kaufbestätigung. Das bloße Auswählen kauft nichts. Tunnelspuren basieren ausschließlich auf tatsächlich unterirdisch durchlaufenen Kanten; kein gestricheltes Gesamtnetz mehr.
 
-Neue Wellenkurve: zwei, drei, vier, fünf und sechs normale Gegner pro Person. Welle 1: langsame Rekruten mit 26 Ausdauer, größeren Abständen und sechs Sekunden Vorwarnzeit. Tankstelle: eine Flasche für 150 M$, maximal 20, Rückkehrer bleiben angekündigt. Schaufel: 50 M$, acht Kampfsekunden, ein Versuch je Sekunde, nur oberirdische Ziele, Cartoon-Verjagen ohne grafische Verletzungen.
+Neue Wellenkurve: zwei, drei, vier, fünf und sechs normale Gegner pro Person. Welle 1: langsame Rekruten mit 26 Ausdauer, größeren Abständen und sechs Sekunden Vorwarnzeit. Tankstelle: eine Flasche für 150 Kronkorken, maximal 20, Rückkehrer bleiben angekündigt. Schaufel: 50 Kronkorken, acht Kampfsekunden, ein Versuch je Sekunde, nur oberirdische Ziele, Cartoon-Verjagen ohne grafische Verletzungen.
 
 ## Bestanden
 

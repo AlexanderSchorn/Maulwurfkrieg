@@ -14,7 +14,7 @@ BIOMES=[dict(id='veg',name='Gemüsebeet',x=2,y=2,w=7,h=4,speed=.72,damage=2),dic
 CATALOG={
  'sound':dict(name='Vibrationsgerät',cost=35,layer='underground',range=3,damage=13,cool=.8,desc='Unterirdisch: ortet und trifft einzelne Wühler.'),
  'hair':dict(name='Pferdehaare',cost=20,layer='underground',range=2,damage=0,cool=3,duration=40,desc='Unterirdisch: schickt Gegner kurz rückwärts. 40 s.'),
- 'wall':dict(name='Geotextil · Meterware',cost=25,layer='tunnel',range=0,damage=0,cool=0,hp=180,build=4,desc='25 M$ je Feld. Ziehen: gerade Wand mit bis zu 5 Feldern.'),
+ 'wall':dict(name='Geotextil · Meterware',cost=25,layer='tunnel',range=0,damage=0,cool=0,hp=180,build=4,desc='25 Kronkorken je Feld. Ziehen: gerade Wand mit bis zu 5 Feldern.'),
  'gnome':dict(name='Selbstschussfalle',cost=45,layer='surface',range=3.2,damage=23,cool=1,desc='Oberirdisch: Wühlmausschussgerät als automatischer Einzeltreffer im Spiel.'),
  'sprinkler':dict(name='Störgerät',cost=40,layer='surface',range=2.7,damage=0,cool=1.2,desc='Oberirdisch: verlangsamt alle Gegner im Radius auf 40 %.'),
  'net':dict(name='Zangenfalle',cost=50,layer='surface',range=2.3,damage=9,cool=3,desc='Oberirdisch: hält einen Gegner 2 s fest und trifft ihn.'),
@@ -142,7 +142,7 @@ class Game:
         if self.phase not in ('break','wave'):raise ValueError('Diese Aktion ist erst nach dem Spielstart möglich.')
         if action=='buy_beer':
             if self.bottles>=20:raise ValueError('Der Kasten ist bereits voll.')
-            self.spend(150);self.bottles+=1;self.log='Tankstellenfahrt: eine virtuelle Bierflasche für 150 M$ nachgekauft. Rückkehrer bleiben angekündigt.';self.event('refill');return dict(bottles=self.bottles)
+            self.spend(150);self.bottles+=1;self.log='Tankstellenfahrt: eine virtuelle Bierflasche für 150 Kronkorken nachgekauft. Rückkehrer bleiben angekündigt.';self.event('refill');return dict(bottles=self.bottles)
         if action=='buy_shovel':
             if self.phase!='wave' or not any(e['layer']=='surface' and e['hp']>0 for e in self.enemies):raise ValueError('Die Spaten kann gekauft werden, sobald oberirdische Maulwürfe angreifen.')
             if p['shovel_until']>self.clock:raise ValueError('Deine Spaten ist bereits aktiv.')
@@ -159,7 +159,7 @@ class Game:
         if action=='invest':
             amount=d.get('amount')
             if type(amount) is not int or not 1<=amount<=p['marks']:raise ValueError('Wähle eine ganze Anzahl deiner verfügbaren Marken.')
-            p['marks']-=amount;p['invested']+=amount;self.money+=amount*self.factor;self.log=p['role']+' investiert '+str(amount)+' Marken: +'+str(amount*self.factor)+' M$.';self.event('coin');return {}
+            p['marks']-=amount;p['invested']+=amount;self.money+=amount*self.factor;self.log=p['role']+' investiert '+str(amount)+' Marken: +'+str(amount*self.factor)+' Kronkorken.';self.event('coin');return {}
         if action=='help':
             target=d.get('lane')
             if type(target) is not int or not 0<=target<n or target==lane:raise ValueError('Bitte ein anderes Familienmitglied auswählen.')

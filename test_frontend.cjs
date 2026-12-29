@@ -41,13 +41,14 @@ const event=(x,y)=>({clientX:x,clientY:y,pointerId:1,preventDefault(){},stopProp
 (async()=>{
   await new Promise(resolve=>setImmediate(resolve));
   ids.focus.onclick();assert(document.body.className.includes('focus-mode'));assert.equal(ids.focus.attrs['aria-pressed'],'true');ids.focus.onclick();assert(!document.body.className.includes('focus-mode'));
+  assert.equal(run("moneyText('12 M$ / Maulwurfdollars')"),'12 Kronkorken / Kronkorken');
   assert.match(ids.marks.textContent,/50/);assert.match(ids.ownership.textContent,/Rasen: alle/);
   assert.equal(run('canWork(1,8)'),true);assert.equal(run('canWork(3,12)'),false);
   run('draw()');assert(drawCalls>1000);
   const tower=fixture.state.towers.find(t=>t.kind==='sound');
   canvas.onmousemove(event((tower.x+.5)/24*1000,(tower.y+.5)/16*666));
   now+=499;run('maybeOpenHover()');assert(ids.radial.hidden,'Hover must wait 500ms');now+=1;run('maybeOpenHover()');
-  let options=ids.radial.children.filter(n=>n.className==='radial-option');assert.equal(options.length,2);assert.match(options[0].textContent,/30 M\$/);assert.match(options[0].attrs['aria-label'],/Trefferschaden/);
+  let options=ids.radial.children.filter(n=>n.className==='radial-option');assert.equal(options.length,2);assert.match(options[0].textContent,/30 Kronkorken/);assert.match(options[0].attrs['aria-label'],/Trefferschaden/);
   await options[0].onclick(event(0,0));assert(!requests.some(r=>r.action==='upgrade'),'Preview must not purchase');const confirmUpgrade=ids['upgrade-context'].children.find(n=>n.className==='upgrade-confirm');assert(confirmUpgrade&&!confirmUpgrade.disabled);assert.match(ids['upgrade-context'].textContent,/13 → 22/);await confirmUpgrade.onclick();assert(requests.some(r=>r.action==='upgrade'&&r.choice==='power'&&r.id===tower.id));
   for(const [x,y] of [[0,0],[23,0],[0,15],[23,15],[12,1]]){
     tower.x=x;tower.y=y;canvas.onmousemove(event((x+.5)/24*1000,(y+.5)/16*666));options=ids.radial.children.filter(n=>n.className==='radial-option');assert.equal(options.length,2);
@@ -85,7 +86,7 @@ const event=(x,y)=>({clientX:x,clientY:y,pointerId:1,preventDefault(){},stopProp
   sandbox.fetch=originalFetch;
   const feedback={...structuredClone(accepted),phase:'wave',money:0,revision:run('state.revision')+1};feedback.players[0].shovel_until=feedback.clock+8;feedback.players[0].shovel_next=feedback.clock;sandbox.feedback=feedback;run('applyState(feedback)');
   assert(!ids['spade-action'].hidden);assert.match(ids['spade-label'].textContent,/8.0 s/);await ids['spade-action'].onclick();assert.equal(ids['spade-action'].attrs['aria-pressed'],'true');
-  const priorRequests=requests.length;await run("act('build',{kind:'sound',x:1,y:1})");assert.equal(requests.length,priorRequests,'Insufficient funds explain the error before issuing a command');assert(!ids['action-error'].hidden);assert.match(ids['action-error-text'].textContent,/Es fehlen 35 M/);
+  const priorRequests=requests.length;await run("act('build',{kind:'sound',x:1,y:1})");assert.equal(requests.length,priorRequests,'Insufficient funds explain the error before issuing a command');assert(!ids['action-error'].hidden);assert.match(ids['action-error-text'].textContent,/Es fehlen 35 Kronkorken/);
   await run("act('repair',{x:3,y:12})");assert.match(ids['action-error-text'].textContent,/zugeteilt/);assert.match(ids['action-error-text'].textContent,/reparieren/);assert(run('errorSpot.until>performance.now()'));
   ids['dismiss-error'].onclick();assert(ids['action-error'].hidden);
   console.log('Offline frontend contracts passed: drawing calls, shared permissions, radial upgrades, corner layout, wall drag and fixed command dock. No browser visual test.');

@@ -2,7 +2,7 @@
 (function(){
   if(location.pathname!=='/master'&&!new URLSearchParams(location.search).has('master'))return;
   document.body.classList.add('master-mode');document.title='FREYSE · Gartenfront LIVE';
-  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
+  const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=(window.gardenCurrency||String)(text);if(cls)n.className=cls;return n;};
   const panel=(name)=>{const n=el('section',undefined,'tv-panel');n.append(el('h2',name));return n;};
   const side=el('aside',undefined,'tv-side'),combat=panel('FEINDLAGE'),crate=panel('KEIN BIER DEN WÜHLERN'),areas=panel('GARTENREVIERE');
   const counts=el('div',undefined,'tv-counts');combat.append(counts);const wavebar=el('div',undefined,'tv-wavebar'),wavefill=el('i');wavebar.append(wavefill);combat.append(wavebar);const incoming=el('p');combat.append(incoming);
@@ -39,7 +39,7 @@
       }
       roster.replaceChildren();if(!s.players.length)roster.append(el('p','Der Garten wartet auf seine Verteidiger. Spieler öffnen die normale Spieladresse.'));
       s.players.forEach(p=>{const card=el('div',undefined,'tv-player');card.append(el('strong',p.name),el('small',p.role+(p.id===s.host?' · Gastgeber':'')),el('p',p.kills+' abgewehrt · '+p.built+' gebaut'),el('p',p.repaired+' repariert · '+p.assists+' geholfen'),el('small',p.invested+' Marken eingesetzt · '+p.marks+' übrig'));roster.append(card);});
-      if(s.log!==lastLog){lastLog=s.log;logs.unshift(s.log);logs.length=Math.min(3,logs.length);headline.textContent=logs[0];history.replaceChildren(...logs.slice(1).map(text=>el('span',text)));}
+      const message=(window.gardenCurrency||String)(s.log);if(message!==lastLog){lastLog=message;logs.unshift(message);logs.length=Math.min(3,logs.length);headline.textContent=logs[0];history.replaceChildren(...logs.slice(1).map(text=>el('span',text)));}
       document.querySelector('#connection').textContent='LIVE · '+s.players.length+' / 8 Spieler';
     }
   };

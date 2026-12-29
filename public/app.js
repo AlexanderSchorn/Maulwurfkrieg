@@ -16,7 +16,10 @@ let hoverTowerId=null,hoverSince=0,fieldLayoutKey='';
 let errorSpot=null;
 const eventSeen=new Map();let upgradeCandidate=null,contextKey='';
 
+function moneyText(value){return String(value).replace(/Maulwurfs?dollars?|M\$/g,'Kronkorken');}
+window.gardenCurrency=moneyText;
 function notice(message,error=false){
+  message=moneyText(message);
   $('#notice').textContent=message;$('#notice').title=message;$('#notice').style.color=error?'#a84730':'';
   if(error){errorUntil=Date.now()+6500;$('#action-error-text').textContent=message;$('#action-error').hidden=false;}
   else if(Date.now()>errorUntil)$('#action-error').hidden=true;
@@ -30,7 +33,7 @@ function placementProblem(action,d){
   if(b.id!=='lawn'&&owner?.id!==me.id)return b.name+' ist '+(owner?.name||'einem anderen Familienmitglied')+' zugeteilt. '+(action==='repair'?'Dort kann nur diese Person reparieren.':'Dort kann nur diese Person arbeiten.')+' Der Gemeinschaftsrasen ist für alle frei.';
   if(action==='repair'&&!state.hills.some(h=>Math.floor(h.x)===d.x&&Math.floor(h.y)===d.y))return 'Hier liegt kein Maulwurfshügel. Wähle direkt einen beschädigten Hügel.';
   const length=action==='build'&&d.kind==='wall'?Math.abs((d.ex??d.x)-d.x)+Math.abs((d.ey??d.y)-d.y)+1:1,cost=action==='repair'?15:action==='collapse'?30:(state.catalog[d.kind]?.cost||0)*length;
-  if(state.money<cost)return 'Nicht genug Geld: '+cost+' M$ nötig, '+state.money+' M$ in der Kasse. Es fehlen '+(cost-state.money)+' M$. Zuerst Einsatzmarken investieren.';
+  if(state.money<cost)return 'Nicht genug Geld: '+cost+' Kronkorken nötig, '+state.money+' Kronkorken in der Kasse. Es fehlen '+(cost-state.money)+' Kronkorken. Zuerst Einsatzmarken investieren.';
   return null;
 }
 const pendingActions=new Map();
@@ -91,7 +94,7 @@ async function activateSpade(){
   if(me.shovel_until<=state.clock){
     if(state.phase!=='wave')return rejectAction('Den Spaten gibt es während einer laufenden Angriffswelle.');
     if(!state.enemies.some(e=>e.layer==='surface'&&e.hp>0))return rejectAction('Kein oberirdischer Maulwurf zu sehen. Der Spaten trifft nur an der Oberfläche.');
-    if(state.money<50)return rejectAction('Spaten kostet 50 M$. Es fehlen '+(50-state.money)+' M$ in der gemeinsamen Kasse.');
+    if(state.money<50)return rejectAction('Spaten kostet 50 Kronkorken. Es fehlen '+(50-state.money)+' Kronkorken in der gemeinsamen Kasse.');
     if(!await act('buy_shovel'))return;
   }
   mode='shovel';selected=null;radialTowerId=null;upgradeCandidate=null;renderRadial();renderSelection();window.gardenPlayerUI?.hideArsenal();renderUI();
@@ -171,14 +174,14 @@ canvas.onclick=async event=>{
   if(tower){selected=tower.id;radialTowerId=tower.id;selectionKey='';renderSelection();renderRadial();return;}
   radialTowerId=null;renderRadial();const built=await act('build',{x:p.x,y:p.y,kind});if(built)selected=null;await poll();
 };
-function addText(tag,text,className){const el=document.createElement(tag);el.textContent=text;if(className)el.className=className;return el;}
+function addText(tag,text,className){const el=document.createElement(tag);el.textContent=moneyText(text);if(className)el.className=className;return el;}
 function renderTools(){
   const key=JSON.stringify([state.catalog,state.specials.length>0,state.paused]);if(key===toolsKey)return;toolsKey=key;
   const target=$('#buildtools');target.replaceChildren();
   for(const [id,c] of Object.entries(state.catalog)){
     const button=document.createElement('button');button.className='tool';button.dataset.kind=id;
-    const icon=weaponIcon(id),body=document.createElement('div'),title=addText('b',c.name),price=addText('i',c.cost+(id==='wall'?' M$/Feld':' M$'));title.append(price);
-    const subtitle=document.createElement('small'),layer=addText('span',layerNames[c.layer],'layer '+c.layer);subtitle.append(layer,document.createTextNode(c.desc));body.append(title,subtitle);button.append(icon,body);
+    const icon=weaponIcon(id),body=document.createElement('div'),title=addText('b',c.name),price=addText('i',c.cost+(id==='wall'?' Kronkorken/Feld':' Kronkorken'));title.append(price);
+    const subtitle=document.createElement('small'),layer=addText('span',layerNames[c.layer],'layer '+c.layer);subtitle.append(layer,document.createTextNode(moneyText(c.desc)));body.append(title,subtitle);button.append(icon,body);
     button.disabled=state.paused||id==='bell'&&!state.specials.length;
     button.onclick=()=>{kind=id;mode='build';selected=null;radialTowerId=null;renderRadial();selectionKey='';updateActive();renderSelection();};target.append(button);
   }
@@ -197,14 +200,14 @@ function renderSelection(){
     if(!own)panel.append(addText('p','Dieses Beet verbessert das zugeteilte Familienmitglied. Auf dem Rasen dürfen alle verbessern.'));
     else if(!tower.options.length)panel.append(addText('p','Höchste Stufe erreicht.'));
     else for(const option of tower.options){
-      const button=addText('button',option.name+' · '+option.cost+' M$');button.append(addText('small',option.detail));button.disabled=state.money<option.cost;
+      const button=addText('button',option.name+' · '+option.cost+' Kronkorken');button.append(addText('small',option.detail));button.disabled=state.money<option.cost;
       button.onclick=()=>chooseUpgrade(tower.id,option.id);panel.append(button);
     }
   }else if(mode==='shovel'){panel.append(weaponTitle('spade','Spatenhieb'),addText('p','Gezielt auf einen oberirdischen Maulwurf klicken. Ein Hieb verjagt ihn. Höchstens ein Versuch pro Sekunde, acht Kampfsekunden pro Kauf. Auch ein Fehlschlag benötigt eine Sekunde.'));}
-  else if(mode==='repair'){panel.append(addText('b','♧ Hügel reparieren · 15 M$'),addText('p','Auf einen Hügel im Gemeinschaftsrasen oder im eigenen Beet klicken. Der dokumentierte Gartenschaden wird rückgängig gemacht. Gestohlene Flaschen kommen nicht zurück.'));}
-  else if(mode==='collapse'){panel.append(weaponTitle('digger','Minibagger · Tunnel umgraben · 30 M$'),addText('p','Einen Tunnelknoten auf dem Gemeinschaftsrasen oder im eigenen Beet anklicken. Für 20 Sekunden gesperrt; Gegner suchen einen anderen Weg.'));}
-  else{const c=state.catalog[kind];panel.append(weaponTitle(kind,c.name+' · '+c.cost+' M$'),addText('p',c.desc),addText('p','Freies Feld anklicken. Mouseover öffnet den Upgrade-Ring direkt an der Anlage.'));
-    if(kind==='wall')panel.append(addText('p','Ziehen statt einzeln setzen: bis zu fünf Felder, 25 M$ je Feld. Die Reihe muss einen Tunnel kreuzen. Nur unterirdische Wege werden gesperrt.'));
+  else if(mode==='repair'){panel.append(addText('b','♧ Hügel reparieren · 15 Kronkorken'),addText('p','Auf einen Hügel im Gemeinschaftsrasen oder im eigenen Beet klicken. Der dokumentierte Gartenschaden wird rückgängig gemacht. Gestohlene Flaschen kommen nicht zurück.'));}
+  else if(mode==='collapse'){panel.append(weaponTitle('digger','Minibagger · Tunnel umgraben · 30 Kronkorken'),addText('p','Einen Tunnelknoten auf dem Gemeinschaftsrasen oder im eigenen Beet anklicken. Für 20 Sekunden gesperrt; Gegner suchen einen anderen Weg.'));}
+  else{const c=state.catalog[kind];panel.append(weaponTitle(kind,c.name+' · '+c.cost+' Kronkorken'),addText('p',c.desc),addText('p','Freies Feld anklicken. Mouseover öffnet den Upgrade-Ring direkt an der Anlage.'));
+    if(kind==='wall')panel.append(addText('p','Ziehen statt einzeln setzen: bis zu fünf Felder, 25 Kronkorken je Feld. Die Reihe muss einen Tunnel kreuzen. Nur unterirdische Wege werden gesperrt.'));
   }
 }
 function biomeAt(x,y){return state?.biomes.find(b=>x>=b.x&&x<b.x+b.w&&y>=b.y&&y<b.y+b.h)||{id:'lawn',name:'Gemeinschaftsrasen'};}
@@ -223,8 +226,8 @@ function renderRadial(){
   if(cx<145||cx>canvas.clientWidth-145){const px=cx<145?cx+115:cx-115,d=Math.min(75,(canvas.clientHeight-80)/2),base=Math.max(40+d,Math.min(canvas.clientHeight-40-d,cy));positions=[[px,base-d],[px,base+d]];}
   else if(cy<115)positions=[[cx-94,cy+85],[cx+94,cy+85]];
   tower.options.forEach((option,index)=>{
-    const button=addText('button',option.name,'radial-option');button.append(addText('strong',option.cost+' M$'),addText('small',option.detail));
-    button.title=option.detail;button.setAttribute('aria-label',option.name+' für '+option.cost+' Maulwurfdollars. '+option.detail);
+    const button=addText('button',option.name,'radial-option');button.append(addText('strong',option.cost+' Kronkorken'),addText('small',option.detail));
+    button.title=option.detail;button.setAttribute('aria-label',option.name+' für '+option.cost+' Kronkorken. '+option.detail);
     button.style.left=Math.max(65,Math.min(canvas.clientWidth-65,positions[index][0]))+'px';button.style.top=Math.max(40,Math.min(canvas.clientHeight-40,positions[index][1]))+'px';
     button.disabled=!permitted||state.money<option.cost;button.onclick=event=>{event.stopPropagation();chooseUpgrade(tower.id,option.id);};button.onmouseenter=()=>{if(!upgradeCandidate||upgradeCandidate.tower!==tower.id)renderUpgradeContext();};target.append(button);
   });
@@ -255,11 +258,11 @@ function renderUpgradeContext(){
   const close=addText('button','×','upgrade-close');close.setAttribute('aria-label','Upgrade-Kontext schließen');close.onclick=()=>{selected=null;radialTowerId=null;upgradeCandidate=null;renderRadial();};panel.append(close);
   if(!allowed){const owner=state.players.find(p=>p.id===state.assignments[biomeAt(tower.x+.5,tower.y+.5).id]);panel.append(addText('p','Dieses Beet verwaltet '+(owner?.name||'ein anderes Familienmitglied')+'. Auf dem Rasen dürfen alle verbessern.'));return;}
   if(!tower.options.length){panel.append(addText('p','Maximale Ausbaustufe erreicht.'));return;}
-  if(tower.options.length&&state.money<Math.min(...tower.options.map(o=>o.cost)))panel.append(addText('p','Nicht genug Geld: mindestens '+Math.min(...tower.options.map(o=>o.cost))+' M$ nötig, '+state.money+' M$ vorhanden.'));
+  if(tower.options.length&&state.money<Math.min(...tower.options.map(o=>o.cost)))panel.append(addText('p','Nicht genug Geld: mindestens '+Math.min(...tower.options.map(o=>o.cost))+' Kronkorken nötig, '+state.money+' Kronkorken vorhanden.'));
   panel.append(addText('p','Erst eine Verbesserung auswählen. Geld wird erst mit der Bestätigung ausgegeben.'));
-  for(const o of tower.options){const b=addText('button',o.name+' · '+o.cost+' M$','upgrade-choice'+(o.id===option?.id?' chosen':''));b.append(addText('small','Stufe '+tower.level+' → '+(tower.level+1)+' · '+upgradePreview(tower,o)),addText('small',o.detail));b.disabled=state.money<o.cost;b.onclick=()=>chooseUpgrade(tower.id,o.id);panel.append(b);}
+  for(const o of tower.options){const b=addText('button',o.name+' · '+o.cost+' Kronkorken','upgrade-choice'+(o.id===option?.id?' chosen':''));b.append(addText('small','Stufe '+tower.level+' → '+(tower.level+1)+' · '+upgradePreview(tower,o)),addText('small',o.detail));b.disabled=state.money<o.cost;b.onclick=()=>chooseUpgrade(tower.id,o.id);panel.append(b);}
   if(option)panel.append(addText('p',upgradePreview(tower,option),'upgrade-preview'));
-  const buy=addText('button',option?'Für '+option.cost+' M$ ausbauen':'Verbesserung auswählen','upgrade-confirm');buy.disabled=!option||state.money<option.cost;buy.onclick=async()=>{if(!option)return;await act('upgrade',{id:tower.id,choice:option.id});upgradeCandidate=null;contextKey='';radialKey='';selectionKey='';await poll();};panel.append(buy);const height=Math.min(panel.scrollHeight||370,canvas.clientHeight-16);panel.style.top=Math.max(8,Math.min(canvas.clientHeight-height-8,projected.y-140))+'px';
+  const buy=addText('button',option?'Für '+option.cost+' Kronkorken ausbauen':'Verbesserung auswählen','upgrade-confirm');buy.disabled=!option||state.money<option.cost;buy.onclick=async()=>{if(!option)return;await act('upgrade',{id:tower.id,choice:option.id});upgradeCandidate=null;contextKey='';radialKey='';selectionKey='';await poll();};panel.append(buy);const height=Math.min(panel.scrollHeight||370,canvas.clientHeight-16);panel.style.top=Math.max(8,Math.min(canvas.clientHeight-height-8,projected.y-140))+'px';
 }
 function renderAssignments(){
   const host=me?.id===state.host,key=JSON.stringify([state.players,state.assignments,state.phase,host]);if(key===assignmentKey)return;assignmentKey=key;
@@ -271,7 +274,7 @@ function renderAssignments(){
 }
 function renderTooltip(){
   const tooltip=$('#tooltip');if(!hover||!state){tooltip.hidden=true;return;}
-  if(window.gardenWorld?.ready&&!window.gardenWorld.disabled&&window.gardenWorld.pickService(hover.px,hover.py)==='beer'){tooltip.replaceChildren(addText('b','Tankstelle · +1 Bier'),addText('span','150 M$ · maximal 20 Flaschen. Zum Nachkaufen anklicken.'));tooltip.style.left=Math.min(hover.px+10,Math.max(0,canvas.clientWidth-265))+'px';tooltip.style.top=Math.max(0,hover.py-90)+'px';tooltip.hidden=false;return;}
+  if(window.gardenWorld?.ready&&!window.gardenWorld.disabled&&window.gardenWorld.pickService(hover.px,hover.py)==='beer'){tooltip.replaceChildren(addText('b','Tankstelle · +1 Bier'),addText('span','150 Kronkorken · maximal 20 Flaschen. Zum Nachkaufen anklicken.'));tooltip.style.left=Math.min(hover.px+10,Math.max(0,canvas.clientWidth-265))+'px';tooltip.style.top=Math.max(0,hover.py-90)+'px';tooltip.hidden=false;return;}
   const tower=state.towers.find(t=>t.x===hover.x&&t.y===hover.y);
   const hill=state.hills.find(h=>Math.floor(h.x)===hover.x&&Math.floor(h.y)===hover.y);
   if(!tower&&!hill){tooltip.hidden=true;return;}
@@ -279,9 +282,9 @@ function renderTooltip(){
   tooltip.replaceChildren();
   if(tower){
     tooltip.append(addText('b',state.catalog[tower.kind].name+' · Stufe '+tower.level),addText('span','Reichweite '+tower.range.toFixed(1)+' · '+layerNames[state.catalog[tower.kind].layer]));
-    for(const option of tower.options)tooltip.append(addText('span',option.name+' · '+option.cost+' M$ — '+option.detail));
+    for(const option of tower.options)tooltip.append(addText('span',option.name+' · '+option.cost+' Kronkorken — '+option.detail));
     tooltip.append(addText('span',tower.options.length?'Anklicken, dann Upgrade auswählen.':'Höchste Stufe erreicht.'));
-  }else tooltip.append(addText('b','Maulwurfshügel · '+hill.biome),addText('span','Schaden: '+hill.damage+' Gartenleben. Reparatur: 15 M$.'),addText('span','Gartenpflege → Hügel reparieren auswählen.'));
+  }else tooltip.append(addText('b','Maulwurfshügel · '+hill.biome),addText('span','Schaden: '+hill.damage+' Gartenleben. Reparatur: 15 Kronkorken.'),addText('span','Gartenpflege → Hügel reparieren auswählen.'));
   tooltip.style.left=Math.min(hover.px+15,Math.max(0,canvas.clientWidth-265))+'px';tooltip.style.top=Math.max(0,hover.py-100)+'px';tooltip.hidden=false;
 }
 function renderUI(){
@@ -291,8 +294,8 @@ function renderUI(){
   if(recoveryKey!==recoverKey){recoverKey=recoveryKey;const select=$('#recover-player');select.replaceChildren();for(const p of recovery){const option=addText('option',p.name+' · '+p.role);option.value=p.id;option.selected=p.id===localStorage.getItem('freyse-id');select.append(option);}}
   $('#pause-banner').hidden=!s.paused;$('#save-pause').hidden=!host||s.paused;$('#save-status').textContent=s.save_status?.error?'Speichern fehlgeschlagen':s.save_status?.last_saved?'Automatisch gespeichert · '+new Date(s.save_status.last_saved*1000).toLocaleTimeString('de-DE'):'Autosave nach Serveraktualisierung verfügbar';
   const phaseText={lobby:'Die Familie versammelt sich',break:s.wave===(s.total_waves||5)?'Nachspiel vorbereiten':s.wave?'Durchatmen & Garten pflegen':'Die erste Bauphase',wave:s.finale?'Nachspiel: die letzten Bierdiebe':s.wave===1?'Rekrutenrunde · Verteidigung erproben':'Unter dem Garten wird marschiert',won:'Garten und Bier gerettet!',lost:s.bottles===0?'Der Kasten ist leer!':'Der Garten ist umgegraben!'};
-  $('#phase').textContent=(s.paused?'PAUSIERT · ':'')+phaseText[s.phase];$('#phase').title=phaseText[s.phase];$('#health').textContent=s.health+' ♥';$('#money').textContent=s.money+' M$';$('#bottles').textContent=s.bottles+' / 20';$('#wave').textContent=s.finale?'NACHSPIEL':s.wave+' / '+(s.total_waves||5);$('#count').textContent=n+' / 8';
-  $('#marks').textContent=me?me.marks+' / 50 Marken übrig · '+me.invested+' eingesetzt':'50 Einsatzmarken pro Person';$('#rate').textContent='1 Marke = '+s.factor+' Maulwurfdollars';
+  $('#phase').textContent=(s.paused?'PAUSIERT · ':'')+phaseText[s.phase];$('#phase').title=phaseText[s.phase];$('#health').textContent=s.health+' ♥';$('#money').textContent=s.money+' Kronkorken';$('#bottles').textContent=s.bottles+' / 20';$('#wave').textContent=s.finale?'NACHSPIEL':s.wave+' / '+(s.total_waves||5);$('#count').textContent=n+' / 8';
+  $('#marks').textContent=me?me.marks+' / 50 Marken übrig · '+me.invested+' eingesetzt':'50 Einsatzmarken pro Person';$('#rate').textContent='1 Marke = '+s.factor+' Kronkorken';
   $('#investment').max=me?.marks||0;$('#investment').disabled=s.paused||!me||!['break','wave'].includes(s.phase)||me.marks===0;$('#invest').disabled=$('#investment').disabled;
   $('#wavesform').hidden=s.phase!=='lobby';$('#wavecount').disabled=!host||s.paused;$('#set-waves').hidden=!host;$('#set-waves').disabled=!host||s.paused;if(document.activeElement!==$('#wavecount')&&!pendingActions.has('waves'))$('#wavecount').value=s.total_waves||5;
   $('#factorform').hidden=!host||s.phase!=='lobby';if(document.activeElement!==$('#factor'))$('#factor').value=s.factor;
@@ -307,8 +310,8 @@ function renderUI(){
   $('#buy-beer').disabled=!me||!fight||s.bottles>=20||s.money<150;
   $('#buy-shovel').disabled=!me||s.paused;$('#buy-shovel').setAttribute('aria-disabled',String(!active&&(!canShovel||s.money<50)));
   $('#spade-action').hidden=!me;$('#spade-action').disabled=!!s.paused;$('#spade-action').setAttribute('aria-pressed',String(mode==='shovel'&&!!active));$('#spade-action').classList.toggle('spade-ready',!!active&&me.shovel_next<=s.clock);
-  $('#spade-label').textContent=active?'Spaten · '+Math.max(0,me.shovel_until-s.clock).toFixed(1)+' s':'Spaten · 50 M$';$('#spade-hint').textContent=active?(me.shovel_next>s.clock?'Nächster Hieb in '+Math.ceil(me.shovel_next-s.clock)+' s':mode==='shovel'?'Bereit · Maulwurf anklicken':'Aktiv · zum Auswählen klicken'):'Nur oberirdische Gegner';
-  $('#spade-action').title=active?'Gezielt auf einen oberirdischen Maulwurf klicken.':'8 Kampfsekunden, höchstens ein Hieb pro Sekunde.';$('#buy-shovel').classList.toggle('shovel-active',!!active);textIfChanged($('#buy-shovel'),active?'Spaten wählen · aktiv':'Spaten kaufen · 50 M$');
+  $('#spade-label').textContent=active?'Spaten · '+Math.max(0,me.shovel_until-s.clock).toFixed(1)+' s':'Spaten · 50 Kronkorken';$('#spade-hint').textContent=active?(me.shovel_next>s.clock?'Nächster Hieb in '+Math.ceil(me.shovel_next-s.clock)+' s':mode==='shovel'?'Bereit · Maulwurf anklicken':'Aktiv · zum Auswählen klicken'):'Nur oberirdische Gegner';
+  $('#spade-action').title=active?'Gezielt auf einen oberirdischen Maulwurf klicken.':'8 Kampfsekunden, höchstens ein Hieb pro Sekunde.';$('#buy-shovel').classList.toggle('shovel-active',!!active);textIfChanged($('#buy-shovel'),active?'Spaten wählen · aktiv':'Spaten kaufen · 50 Kronkorken');
   $('#shovel-status').textContent=active?Math.max(0,me.shovel_until-s.clock).toFixed(1)+' s übrig · '+(me.shovel_next>s.clock?'nächster Hieb in '+Math.ceil(me.shovel_next-s.clock)+' s':'Hieb bereit'):'8 Kampfsekunden · maximal ein Hieb pro Sekunde';
   if(mode==='shovel'&&!active){mode='build';selectionKey='';}
   canvas.style.cursor=mode==='shovel'?(me?.shovel_next>s.clock?'not-allowed':weaponImage('spade')+' 16 28, crosshair'):'crosshair';
@@ -497,7 +500,7 @@ function drawHover(){
     let valid=true,hasTunnel=false;
     for(let i=0;i<length;i++){const x=wallStart.x+i*dx,y=wallStart.y+i*dy,free=canWork(x,y)&&!onTerrace(x+.5,y+.5)&&!state.towers.some(t=>t.x===x&&t.y===y)&&!state.hills.some(h=>Math.floor(h.x)===x&&Math.floor(h.y)===y);valid=valid&&free;hasTunnel=hasTunnel||state.tunnels.some(p=>p[0]===x&&p[1]===y);ctx.fillStyle=free?'#fff1a77a':'#c564497a';ctx.fillRect(x*50+2,y*50+2,46,46);}
     valid=valid&&hasTunnel&&state.money>=length*25;
-    const x=(wallEnd.x+.5)*50,y=(wallEnd.y+.5)*50;roundRect(Math.max(5,Math.min(1020,x-50)),Math.max(20,y-57),175,25,6,valid?'#284f3c':'#994f3b');ctx.fillStyle='#fff3cf';ctx.font='bold 12px system-ui';ctx.fillText(length+' FELD'+(length===1?'':'ER')+' · '+(length*25)+' M$',Math.max(15,Math.min(1030,x-40)),Math.max(37,y-40));return;
+    const x=(wallEnd.x+.5)*50,y=(wallEnd.y+.5)*50;roundRect(Math.max(5,Math.min(1020,x-50)),Math.max(20,y-57),175,25,6,valid?'#284f3c':'#994f3b');ctx.fillStyle='#fff3cf';ctx.font='bold 12px system-ui';ctx.fillText(length+' FELD'+(length===1?'':'ER')+' · '+(length*25)+' Kronkorken',Math.max(15,Math.min(1030,x-40)),Math.max(37,y-40));return;
   }
   if(!hover)return;
   if(mode==='shovel'){const x=hover.px/canvas.clientWidth*24,y=hover.py/canvas.clientHeight*16,target=state.enemies.find(e=>e.layer==='surface'&&Math.hypot(e.x-x,e.y-y)<.65);if(target){ctx.strokeStyle=me.shovel_next<=state.clock?'#ffe7a0':'#be7657';ctx.lineWidth=3;ctx.beginPath();ctx.arc(target.x*50,target.y*50,29,0,Math.PI*2);ctx.stroke();ctx.lineWidth=1;}return;}
