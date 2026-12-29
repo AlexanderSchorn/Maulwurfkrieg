@@ -35,3 +35,32 @@ class TacticsTests(unittest.TestCase):
     def test_waypoints_and_roles_survive_spawn(self):
         self.g.wave=4;self.g.begin_wave();q=self.g.queue[0];self.g.spawn(q);e=self.g.enemies[-1]
         for key in ('role','squad','approach','waypoint','route_seed'):self.assertEqual(e[key],q[key])
+
+    def moving_mole(self, x, target, layer='underground'):
+        self.g.wave=3;self.g.phase='wave';self.g.queue=[]
+        self.g.spawn(dict(x=x,y=8.5,kind='scout',approach=[9,8]))
+        e=self.g.enemies[-1];e.update(layer=layer,switch_at=1000,path=[target],revision=self.g.path_revision,replan_at=1000)
+        return e
+    def test_map_replanning_keeps_forward_waypoint_on_both_halves_of_tile(self):
+        for x in (4.7,5.2):
+            with self.subTest(x=x):
+                self.g.enemies=[];e=self.moving_mole(x,(5,8));self.g.path_revision+=1
+                self.g.tick(.02)
+                self.assertGreater(e['x'],x)
+                self.assertEqual(e['path'][0],(5,8))
+    def test_periodic_replanning_does_not_turn_near_center(self):
+        e=self.moving_mole(4.55,(5,8));e['replan_at']=0
+        self.g.tick(.02)
+        self.assertGreater(e['x'],4.55)
+    def test_arrival_snaps_and_consumes_waypoint(self):
+        e=self.moving_mole(5.48,(5,8));e['path'].append((6,8))
+        self.g.tick(.1)
+        self.assertEqual((e['x'],e['y']),(5.5,8.5))
+        self.assertEqual(e['path'],[(6,8)])
+        self.g.tick(.02);self.assertGreater(e['x'],5.5)
+
+    def test_detour_is_completed_before_planning_next_leg(self):
+        e=self.moving_mole(5.4,(5,8));e['waypoint']=[5,8]
+        self.g.tick(.02)
+        self.assertGreater(e['x'],5.4)
+        self.assertEqual(e['waypoint'],[5,8])

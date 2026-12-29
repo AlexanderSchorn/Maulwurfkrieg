@@ -380,11 +380,13 @@ class Game:
             if e['reverse']>self.clock:
                 e['x']=max(.5,min(23.5,e['x']-math.cos(e['angle'])*dt*.8));e['y']=max(.5,min(15.5,e['y']-math.sin(e['angle'])*dt*.8));e['path']=[];continue
             underground=e['layer']=='underground'
-            if underground and e.get('waypoint') and math.hypot(e['x']-e['waypoint'][0]-.5,e['y']-e['waypoint'][1]-.5)<.15:e['waypoint']=None;e['path']=[]
-            centered=abs(e['x']-int(e['x'])-.5)<.1 and abs(e['y']-int(e['y'])-.5)<.1
+            if underground and e.get('waypoint') and math.hypot(e['x']-e['waypoint'][0]-.5,e['y']-e['waypoint'][1]-.5)<1e-8:e['waypoint']=None;e['path']=[]
+            centered=abs(e['x']-int(e['x'])-.5)<1e-8 and abs(e['y']-int(e['y'])-.5)<1e-8
             if self.wave>=3 and centered and self.clock>=e.get('replan_at',0):e['path']=[]
             if e['revision']!=self.path_revision or not e['path']:
-                start=cell(e['x'],e['y'])
+                # Keep the forward waypoint when a map change triggers replanning
+                # between nodes; flooring the position would send us backwards.
+                start=tuple(e['path'][0]) if e['path'] and not centered else cell(e['x'],e['y'])
                 if underground and start not in self.network:
                     start=min(self.network,key=lambda q:math.hypot(q[0]+.5-e['x'],q[1]+.5-e['y']))
                 destination=e.get('waypoint') or e.get('approach');seed=e.get('route_seed',e['id']);role=e.get('role','raider')
@@ -392,7 +394,7 @@ class Game:
                 if not e['path'] and underground:
                     e['waypoint']=None;e['path']=self.route(start,True,salt=seed,role=role)
                     if not e['path']:e['path']=self.route(start,True,ignore=True,salt=seed,role=role)
-                if e['path'] and math.hypot(e['path'][0][0]+.5-e['x'],e['path'][0][1]+.5-e['y'])<.1:e['path'].pop(0)
+                if e['path'] and math.hypot(e['path'][0][0]+.5-e['x'],e['path'][0][1]+.5-e['y'])<1e-8:e['path'].pop(0)
             if not e['path']:continue
             tx,ty=e['path'][0];px,py=tx+.5,ty+.5
             if underground and (tx,ty) in self.blocked():
@@ -403,7 +405,7 @@ class Game:
                         wall['dig_event']=self.clock;self.event('infrastructure',wall['x']+.5,wall['y']+.5,damage=round(wall['dig_accum'],1),attacker=e['id']);wall['dig_accum']=0
                 continue
             distance=math.hypot(px-e['x'],py-e['y'])
-            if distance<.06:e['path'].pop(0);continue
+            if distance<1e-8:e['x'],e['y']=px,py;e['path'].pop(0);continue
             speed={'scout':1.5,'column':1.1,'specialist':1,'officer':.85,'party':1.25}[e['kind']]*biome_at(e['x'],e['y'])['speed']
             if e['slow']>self.clock:speed*=.4
             if special=='sprinter' and int(self.clock)%5<2:speed*=2
@@ -411,11 +413,12 @@ class Game:
             speed*=([.65,.8,.95,1,1.08][max(0,min(4,self.wave-1))])
             before=cell(e['x'],e['y'])
             step=min(distance,dt*speed);dx,dy=(px-e['x'])/distance,(py-e['y'])/distance;e['angle']=math.atan2(dy,dx);e['x']+=dx*step;e['y']+=dy*step;e['travel']+=step
+            if step==distance:e['x'],e['y']=px,py;e['path'].pop(0)
             after=cell(e['x'],e['y'])
             if underground and before!=after and before in self.network and after in self.network and max(abs(before[0]-after[0]),abs(before[1]-after[1]))==1:
                 a,b=sorted([before,after]);self.dug_edges.add((a[0],a[1],b[0],b[1]))
             if special=='zigzag' and not underground and self.clock>=e['next_move']:
-                e['x']=max(.5,min(23.5,e['x']+random.uniform(-.35,.35)));e['y']=max(.5,min(15.5,e['y']+random.uniform(-.35,.35)));e['path']=[];e['next_move']=self.clock+1.2
+                e['x']=max(.5,min(23.5,e['x']+random.uniform(-.35,.35)));e['y']=max(.5,min(15.5,e['y']+random.uniform(-.35,.35)));e['next_move']=self.clock+1.2
             e['lane']=min(len(self.players)-1,max(0,int(e['y']*len(self.players)/16)))
         if self.bottles<=0:self.phase='lost';self.log='Der Bierkasten ist leer. General Quietsch triumphiert!';self.event('lost')
         elif self.health<=0:self.phase='lost';self.log='Der Garten ist komplett umgegraben. Die Maulwurfarmee gewinnt!';self.event('lost')
