@@ -19,7 +19,7 @@
   const phases={lobby:'FAMILIE SAMMELN',break:'BAUPHASE',wave:'ANGRIFF LÄUFT',won:'GARTEN GERETTET',lost:'GARTEN ÜBERRANNT'};
   let lastLog='',lastClock=0,lastPhase='',lastReceipt=0,waveKey='',waveTotal=0;const logs=[];
   window.gardenMaster={
-    offline(){stale.hidden=false;},
+    offline(){stale.hidden=false;document.querySelector('#connection').textContent='OFFLINE · Letzter Spielstand';},
     update(s){
       lastReceipt=Date.now();stale.hidden=true;
       if(s.clock<lastClock||(s.phase==='lobby'&&lastPhase!=='lobby')){logs.length=0;lastLog='';waveKey='';}
@@ -43,7 +43,7 @@
       document.querySelector('#connection').textContent='LIVE · '+s.players.length+' / 8 Spieler';
     }
   };
-  setInterval(()=>{if(lastReceipt&&Date.now()-lastReceipt>3000)stale.hidden=false;},1000);
+  setInterval(()=>{if(lastReceipt&&Date.now()-lastReceipt>3000)window.gardenMaster.offline();},1000);
   // Disable map input entirely, including hover previews. The broadcast never issues commands.
   document.querySelector('#garden').setAttribute('aria-label','Live-Spielfeld für den Fernseher. Bedienung an den Spielergeräten.');
 })();
